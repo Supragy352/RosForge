@@ -1,0 +1,213 @@
+---
+source: tests/codegen_snapshots.rs
+expression: "format_generated_files(&action_pair_project(PackageLang::Cpp))"
+---
+=== src/action_pair_cpp/CMakeLists.txt ===
+cmake_minimum_required(VERSION 3.8)
+project(action_pair_cpp)
+
+if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+find_package(ament_cmake REQUIRED)
+find_package(action_tutorials_interfaces REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(rclcpp_action REQUIRED)
+
+
+add_executable(fib_client src/fib_client.cpp)
+target_compile_features(fib_client PUBLIC cxx_std_17)
+ament_target_dependencies(fib_client
+  action_tutorials_interfaces
+  rclcpp
+  rclcpp_action
+)
+
+add_executable(fib_server src/fib_server.cpp)
+target_compile_features(fib_server PUBLIC cxx_std_17)
+ament_target_dependencies(fib_server
+  action_tutorials_interfaces
+  rclcpp
+  rclcpp_action
+)
+
+
+install(TARGETS
+  fib_client
+  fib_server
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+install(DIRECTORY launch
+  DESTINATION share/${PROJECT_NAME}
+)
+
+ament_package()
+
+=== src/action_pair_cpp/launch/action_pair_cpp.launch.py ===
+from launch import LaunchDescription
+from launch_ros.actions import Node
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        Node(
+            package='action_pair_cpp',
+            executable='fib_server',
+            name='fib_server',
+            output='screen',
+        ),
+        Node(
+            package='action_pair_cpp',
+            executable='fib_client',
+            name='fib_client',
+            output='screen',
+        ),
+    ])
+
+=== src/action_pair_cpp/package.xml ===
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>action_pair_cpp</name>
+  <version>0.1.0</version>
+  <description>Action pair fixture (cpp)</description>
+  <maintainer email="ci@rosforge.dev">RosForge CI</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>action_tutorials_interfaces</depend>
+
+  <depend>launch</depend>
+
+  <depend>launch_ros</depend>
+
+  <depend>rclcpp</depend>
+
+  <depend>rclcpp_action</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
+
+=== src/action_pair_cpp/src/fib_client.cpp ===
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "rclcpp/rclcpp.hpp"
+#include "rclcpp_action/rclcpp_action.hpp"
+#include "action_tutorials_interfaces/action/fibonacci.hpp"
+
+// >>> rosforge:user node-act-client:includes
+// <<< rosforge:user node-act-client:includes
+
+class FibClient : public rclcpp::Node {
+public:
+  FibClient()
+  : Node("fib_client") {
+    action_cli_fibonacci_ = rclcpp_action::create_client<action_tutorials_interfaces::action::Fibonacci>(this, "/fibonacci");
+
+    // >>> rosforge:user node-act-client:init
+    RCLCPP_INFO(this->get_logger(), "Node fib_client initialized");
+    // <<< rosforge:user node-act-client:init
+  }
+
+private:
+  rclcpp_action::Client<action_tutorials_interfaces::action::Fibonacci>::SharedPtr action_cli_fibonacci_;
+
+  // >>> rosforge:user node-act-client:members
+  // <<< rosforge:user node-act-client:members
+};
+
+int main(int argc, char ** argv) {
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<FibClient>());
+  rclcpp::shutdown();
+  return 0;
+}
+
+=== src/action_pair_cpp/src/fib_server.cpp ===
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "rclcpp/rclcpp.hpp"
+#include "rclcpp_action/rclcpp_action.hpp"
+#include "action_tutorials_interfaces/action/fibonacci.hpp"
+
+// >>> rosforge:user node-act-server:includes
+// <<< rosforge:user node-act-server:includes
+
+class FibServer : public rclcpp::Node {
+public:
+  FibServer()
+  : Node("fib_server") {
+    action_srv_fibonacci_ = rclcpp_action::create_server<action_tutorials_interfaces::action::Fibonacci>(
+      this,
+      "/fibonacci",
+      [this](const rclcpp_action::GoalUUID & uuid, std::shared_ptr<const action_tutorials_interfaces::action::Fibonacci::Goal> goal) {
+        return this->on_action_srv_fibonacci_goal(uuid, goal);
+      },
+      [this](const std::shared_ptr<rclcpp_action::ServerGoalHandle<action_tutorials_interfaces::action::Fibonacci>> goal_handle) {
+        return this->on_action_srv_fibonacci_cancel(goal_handle);
+      },
+      [this](const std::shared_ptr<rclcpp_action::ServerGoalHandle<action_tutorials_interfaces::action::Fibonacci>> goal_handle) {
+        std::thread([this, goal_handle]() { this->on_action_srv_fibonacci_execute(goal_handle); }).detach();
+      });
+
+    // >>> rosforge:user node-act-server:init
+    RCLCPP_INFO(this->get_logger(), "Node fib_server initialized");
+    // <<< rosforge:user node-act-server:init
+  }
+
+private:
+  rclcpp_action::GoalResponse on_action_srv_fibonacci_goal(
+    const rclcpp_action::GoalUUID & uuid,
+    std::shared_ptr<const action_tutorials_interfaces::action::Fibonacci::Goal> goal) {
+    (void)uuid;
+    (void)goal;
+    // >>> rosforge:user port-act-server:goal
+    RCLCPP_INFO(this->get_logger(), "TODO: evaluate goal on /fibonacci");
+    return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
+    // <<< rosforge:user port-act-server:goal
+  }
+
+  rclcpp_action::CancelResponse on_action_srv_fibonacci_cancel(
+    const std::shared_ptr<rclcpp_action::ServerGoalHandle<action_tutorials_interfaces::action::Fibonacci>> goal_handle) {
+    (void)goal_handle;
+    // >>> rosforge:user port-act-server:cancel
+    RCLCPP_INFO(this->get_logger(), "TODO: handle cancel on /fibonacci");
+    return rclcpp_action::CancelResponse::ACCEPT;
+    // <<< rosforge:user port-act-server:cancel
+  }
+
+  void on_action_srv_fibonacci_execute(
+    const std::shared_ptr<rclcpp_action::ServerGoalHandle<action_tutorials_interfaces::action::Fibonacci>> goal_handle) {
+    auto result = std::make_shared<action_tutorials_interfaces::action::Fibonacci::Result>();
+    // >>> rosforge:user port-act-server
+    RCLCPP_INFO(this->get_logger(), "TODO: execute action /fibonacci");
+    goal_handle->succeed(result);
+    // <<< rosforge:user port-act-server
+  }
+
+  rclcpp_action::Server<action_tutorials_interfaces::action::Fibonacci>::SharedPtr action_srv_fibonacci_;
+
+  // >>> rosforge:user node-act-server:members
+  // <<< rosforge:user node-act-server:members
+};
+
+int main(int argc, char ** argv) {
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<FibServer>());
+  rclcpp::shutdown();
+  return 0;
+}

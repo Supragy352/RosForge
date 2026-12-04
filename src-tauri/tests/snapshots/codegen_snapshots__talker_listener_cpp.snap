@@ -1,0 +1,186 @@
+---
+source: tests/codegen_snapshots.rs
+expression: "format_generated_files(&talker_listener_project(PackageLang::Cpp))"
+---
+=== src/talker_listener_cpp/CMakeLists.txt ===
+cmake_minimum_required(VERSION 3.8)
+project(talker_listener_cpp)
+
+if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(std_msgs REQUIRED)
+
+
+add_executable(listener src/listener.cpp)
+target_compile_features(listener PUBLIC cxx_std_17)
+ament_target_dependencies(listener
+  rclcpp
+  std_msgs
+)
+
+add_executable(talker src/talker.cpp)
+target_compile_features(talker PUBLIC cxx_std_17)
+ament_target_dependencies(talker
+  rclcpp
+  std_msgs
+)
+
+
+install(TARGETS
+  listener
+  talker
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+install(DIRECTORY launch
+  DESTINATION share/${PROJECT_NAME}
+)
+
+ament_package()
+
+=== src/talker_listener_cpp/launch/talker_listener_cpp.launch.py ===
+from launch import LaunchDescription
+from launch_ros.actions import Node
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        Node(
+            package='talker_listener_cpp',
+            executable='talker',
+            name='talker',
+            output='screen',
+        ),
+        Node(
+            package='talker_listener_cpp',
+            executable='listener',
+            name='listener',
+            output='screen',
+        ),
+    ])
+
+=== src/talker_listener_cpp/package.xml ===
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>talker_listener_cpp</name>
+  <version>0.1.0</version>
+  <description>Snapshot fixture talker_listener_cpp</description>
+  <maintainer email="ci@rosforge.dev">RosForge CI</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>launch</depend>
+
+  <depend>launch_ros</depend>
+
+  <depend>rclcpp</depend>
+
+  <depend>std_msgs</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
+
+=== src/talker_listener_cpp/src/listener.cpp ===
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "rclcpp/rclcpp.hpp"
+#include "std_msgs/msg/string.hpp"
+
+// >>> rosforge:user node-listener:includes
+// <<< rosforge:user node-listener:includes
+
+class ListenerNode : public rclcpp::Node {
+public:
+  ListenerNode()
+  : Node("listener") {
+    sub_chatter_ = this->create_subscription<std_msgs::msg::String>(
+      "/chatter",
+      rclcpp::QoS(10),
+      [this](const std_msgs::msg::String::SharedPtr msg) { this->on_sub_chatter(msg); });
+
+    // >>> rosforge:user node-listener:init
+    RCLCPP_INFO(this->get_logger(), "Node listener initialized");
+    // <<< rosforge:user node-listener:init
+  }
+
+private:
+  void on_sub_chatter(const std_msgs::msg::String::SharedPtr msg) {
+    (void)msg;
+    // >>> rosforge:user port-sub-chatter
+    RCLCPP_INFO(this->get_logger(), "TODO: handle /chatter");
+    // <<< rosforge:user port-sub-chatter
+  }
+
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr sub_chatter_;
+
+  // >>> rosforge:user node-listener:members
+  // <<< rosforge:user node-listener:members
+};
+
+int main(int argc, char ** argv) {
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<ListenerNode>());
+  rclcpp::shutdown();
+  return 0;
+}
+
+=== src/talker_listener_cpp/src/talker.cpp ===
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "rclcpp/rclcpp.hpp"
+#include "std_msgs/msg/string.hpp"
+
+// >>> rosforge:user node-talker:includes
+// <<< rosforge:user node-talker:includes
+
+class TalkerNode : public rclcpp::Node {
+public:
+  TalkerNode()
+  : Node("talker") {
+    pub_chatter_ = this->create_publisher<std_msgs::msg::String>("/chatter", rclcpp::QoS(10));
+
+    timer_publish_timer_ = this->create_wall_timer(
+      std::chrono::milliseconds(500),
+      [this]() { this->on_timer_publish_timer(); });
+
+    // >>> rosforge:user node-talker:init
+    RCLCPP_INFO(this->get_logger(), "Node talker initialized");
+    // <<< rosforge:user node-talker:init
+  }
+
+private:
+  void on_timer_publish_timer() {
+    // >>> rosforge:user timer-pub
+    RCLCPP_INFO(this->get_logger(), "TODO: timer publish_timer tick");
+    // <<< rosforge:user timer-pub
+  }
+
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_chatter_;
+  rclcpp::TimerBase::SharedPtr timer_publish_timer_;
+
+  // >>> rosforge:user node-talker:members
+  // <<< rosforge:user node-talker:members
+};
+
+int main(int argc, char ** argv) {
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<TalkerNode>());
+  rclcpp::shutdown();
+  return 0;
+}

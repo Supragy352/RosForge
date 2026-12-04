@@ -1,0 +1,186 @@
+---
+source: tests/codegen_snapshots.rs
+expression: "format_generated_files(&action_pair_project(PackageLang::Python))"
+---
+=== src/action_pair_py/action_pair_py/__init__.py ===
+
+=== src/action_pair_py/action_pair_py/fib_client.py ===
+import rclpy
+from rclpy.node import Node
+from rclpy.action import ActionClient
+from action_tutorials_interfaces.action import Fibonacci
+
+# >>> rosforge:user node-act-client:imports
+# <<< rosforge:user node-act-client:imports
+
+
+class FibClient(Node):
+    def __init__(self):
+        super().__init__('fib_client')
+
+        self.action_cli_fibonacci = ActionClient(self, Fibonacci, '/fibonacci')
+
+        # >>> rosforge:user node-act-client:init
+        self.get_logger().info('Node fib_client initialized')
+        # <<< rosforge:user node-act-client:init
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = FibClient()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()
+
+=== src/action_pair_py/action_pair_py/fib_server.py ===
+import rclpy
+from rclpy.node import Node
+from rclpy.action import ActionServer, CancelResponse, GoalResponse
+from action_tutorials_interfaces.action import Fibonacci
+
+# >>> rosforge:user node-act-server:imports
+# <<< rosforge:user node-act-server:imports
+
+
+class FibServer(Node):
+    def __init__(self):
+        super().__init__('fib_server')
+
+        self.action_srv_fibonacci = ActionServer(
+            self,
+            Fibonacci,
+            '/fibonacci',
+            execute_callback=self.on_action_srv_fibonacci_execute,
+            goal_callback=self.on_action_srv_fibonacci_goal,
+            cancel_callback=self.on_action_srv_fibonacci_cancel,
+        )
+
+        # >>> rosforge:user node-act-server:init
+        self.get_logger().info('Node fib_server initialized')
+        # <<< rosforge:user node-act-server:init
+
+    def on_action_srv_fibonacci_goal(self, goal_request):
+        # >>> rosforge:user port-act-server:goal
+        self.get_logger().info(f'TODO: evaluate goal on /fibonacci -> {goal_request}')
+        return GoalResponse.ACCEPT
+        # <<< rosforge:user port-act-server:goal
+
+    def on_action_srv_fibonacci_cancel(self, goal_handle):
+        # >>> rosforge:user port-act-server:cancel
+        self.get_logger().info('TODO: handle cancel on /fibonacci')
+        return CancelResponse.ACCEPT
+        # <<< rosforge:user port-act-server:cancel
+
+    def on_action_srv_fibonacci_execute(self, goal_handle):
+        result = Fibonacci.Result()
+        # >>> rosforge:user port-act-server
+        self.get_logger().info('TODO: execute action /fibonacci')
+        goal_handle.succeed()
+        # <<< rosforge:user port-act-server
+        return result
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = FibServer()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()
+
+=== src/action_pair_py/launch/action_pair_py.launch.py ===
+from launch import LaunchDescription
+from launch_ros.actions import Node
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        Node(
+            package='action_pair_py',
+            executable='fib_server',
+            name='fib_server',
+            output='screen',
+        ),
+        Node(
+            package='action_pair_py',
+            executable='fib_client',
+            name='fib_client',
+            output='screen',
+        ),
+    ])
+
+=== src/action_pair_py/package.xml ===
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>action_pair_py</name>
+  <version>0.1.0</version>
+  <description>Action pair fixture (py)</description>
+  <maintainer email="ci@rosforge.dev">RosForge CI</maintainer>
+  <license>Apache-2.0</license>
+
+  <depend>action_tutorials_interfaces</depend>
+
+  <depend>launch</depend>
+
+  <depend>launch_ros</depend>
+
+  <depend>rclpy</depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
+
+=== src/action_pair_py/resource/action_pair_py ===
+
+=== src/action_pair_py/setup.cfg ===
+[develop]
+script_dir=$base/lib/action_pair_py
+[install]
+install_scripts=$base/lib/action_pair_py
+
+=== src/action_pair_py/setup.py ===
+from glob import glob
+import os
+from setuptools import find_packages, setup
+
+package_name = 'action_pair_py'
+
+setup(
+    name=package_name,
+    version='0.1.0',
+    packages=find_packages(exclude=['test']),
+    data_files=[
+        ('share/ament_index/resource_index/packages', ['resource/' + package_name]),
+        ('share/' + package_name, ['package.xml']),
+        (os.path.join('share', package_name, 'launch'), glob('launch/*.launch.py')),
+    ],
+    install_requires=['setuptools'],
+    zip_safe=True,
+    maintainer='RosForge CI',
+    maintainer_email='ci@rosforge.dev',
+    description='Action pair fixture (py)',
+    license='Apache-2.0',
+    entry_points={
+        'console_scripts': [
+            'fib_client = action_pair_py.fib_client:main',
+            'fib_server = action_pair_py.fib_server:main',
+        ],
+    },
+)

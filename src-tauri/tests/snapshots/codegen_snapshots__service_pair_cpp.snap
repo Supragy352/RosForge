@@ -1,0 +1,181 @@
+---
+source: tests/codegen_snapshots.rs
+expression: "format_generated_files(&service_pair_project(PackageLang::Cpp))"
+---
+=== src/service_pair_cpp/CMakeLists.txt ===
+cmake_minimum_required(VERSION 3.8)
+project(service_pair_cpp)
+
+if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+find_package(ament_cmake REQUIRED)
+find_package(example_interfaces REQUIRED)
+find_package(rclcpp REQUIRED)
+
+
+add_executable(adder_client src/adder_client.cpp)
+target_compile_features(adder_client PUBLIC cxx_std_17)
+ament_target_dependencies(adder_client
+  example_interfaces
+  rclcpp
+)
+
+add_executable(adder_server src/adder_server.cpp)
+target_compile_features(adder_server PUBLIC cxx_std_17)
+ament_target_dependencies(adder_server
+  example_interfaces
+  rclcpp
+)
+
+
+install(TARGETS
+  adder_client
+  adder_server
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+install(DIRECTORY launch
+  DESTINATION share/${PROJECT_NAME}
+)
+
+ament_package()
+
+=== src/service_pair_cpp/launch/service_pair_cpp.launch.py ===
+from launch import LaunchDescription
+from launch_ros.actions import Node
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        Node(
+            package='service_pair_cpp',
+            executable='adder_server',
+            name='adder_server',
+            output='screen',
+        ),
+        Node(
+            package='service_pair_cpp',
+            executable='adder_client',
+            name='adder_client',
+            output='screen',
+        ),
+    ])
+
+=== src/service_pair_cpp/package.xml ===
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>service_pair_cpp</name>
+  <version>0.1.0</version>
+  <description>Service pair fixture (cpp)</description>
+  <maintainer email="ci@rosforge.dev">RosForge CI</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>example_interfaces</depend>
+
+  <depend>launch</depend>
+
+  <depend>launch_ros</depend>
+
+  <depend>rclcpp</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
+
+=== src/service_pair_cpp/src/adder_client.cpp ===
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "rclcpp/rclcpp.hpp"
+#include "example_interfaces/srv/add_two_ints.hpp"
+
+// >>> rosforge:user node-srv-client:includes
+// <<< rosforge:user node-srv-client:includes
+
+class AdderClient : public rclcpp::Node {
+public:
+  AdderClient()
+  : Node("adder_client") {
+    cli_add_two_ints_ = this->create_client<example_interfaces::srv::AddTwoInts>("/add_two_ints");
+
+    // >>> rosforge:user node-srv-client:init
+    RCLCPP_INFO(this->get_logger(), "Node adder_client initialized");
+    // <<< rosforge:user node-srv-client:init
+  }
+
+private:
+  rclcpp::Client<example_interfaces::srv::AddTwoInts>::SharedPtr cli_add_two_ints_;
+
+  // >>> rosforge:user node-srv-client:members
+  // <<< rosforge:user node-srv-client:members
+};
+
+int main(int argc, char ** argv) {
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<AdderClient>());
+  rclcpp::shutdown();
+  return 0;
+}
+
+=== src/service_pair_cpp/src/adder_server.cpp ===
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "rclcpp/rclcpp.hpp"
+#include "example_interfaces/srv/add_two_ints.hpp"
+
+// >>> rosforge:user node-srv-server:includes
+// <<< rosforge:user node-srv-server:includes
+
+class AdderServer : public rclcpp::Node {
+public:
+  AdderServer()
+  : Node("adder_server") {
+    srv_add_two_ints_ = this->create_service<example_interfaces::srv::AddTwoInts>(
+      "/add_two_ints",
+      [this](
+        const std::shared_ptr<example_interfaces::srv::AddTwoInts::Request> request,
+        std::shared_ptr<example_interfaces::srv::AddTwoInts::Response> response) {
+        this->on_srv_add_two_ints(request, response);
+      });
+
+    // >>> rosforge:user node-srv-server:init
+    RCLCPP_INFO(this->get_logger(), "Node adder_server initialized");
+    // <<< rosforge:user node-srv-server:init
+  }
+
+private:
+  void on_srv_add_two_ints(
+    const std::shared_ptr<example_interfaces::srv::AddTwoInts::Request> request,
+    std::shared_ptr<example_interfaces::srv::AddTwoInts::Response> response) {
+    (void)request;
+    (void)response;
+    // >>> rosforge:user port-srv-server
+    RCLCPP_INFO(this->get_logger(), "TODO: handle service /add_two_ints");
+    // <<< rosforge:user port-srv-server
+  }
+
+  rclcpp::Service<example_interfaces::srv::AddTwoInts>::SharedPtr srv_add_two_ints_;
+
+  // >>> rosforge:user node-srv-server:members
+  // <<< rosforge:user node-srv-server:members
+};
+
+int main(int argc, char ** argv) {
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<AdderServer>());
+  rclcpp::shutdown();
+  return 0;
+}

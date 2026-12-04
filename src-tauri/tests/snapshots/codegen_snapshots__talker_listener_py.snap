@@ -1,0 +1,169 @@
+---
+source: tests/codegen_snapshots.rs
+expression: "format_generated_files(&talker_listener_project(PackageLang::Python))"
+---
+=== src/talker_listener_py/launch/talker_listener_py.launch.py ===
+from launch import LaunchDescription
+from launch_ros.actions import Node
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        Node(
+            package='talker_listener_py',
+            executable='talker',
+            name='talker',
+            output='screen',
+        ),
+        Node(
+            package='talker_listener_py',
+            executable='listener',
+            name='listener',
+            output='screen',
+        ),
+    ])
+
+=== src/talker_listener_py/package.xml ===
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>talker_listener_py</name>
+  <version>0.1.0</version>
+  <description>Snapshot fixture talker_listener_py</description>
+  <maintainer email="ci@rosforge.dev">RosForge CI</maintainer>
+  <license>Apache-2.0</license>
+
+  <depend>launch</depend>
+
+  <depend>launch_ros</depend>
+
+  <depend>rclpy</depend>
+
+  <depend>std_msgs</depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
+
+=== src/talker_listener_py/resource/talker_listener_py ===
+
+=== src/talker_listener_py/setup.cfg ===
+[develop]
+script_dir=$base/lib/talker_listener_py
+[install]
+install_scripts=$base/lib/talker_listener_py
+
+=== src/talker_listener_py/setup.py ===
+from glob import glob
+import os
+from setuptools import find_packages, setup
+
+package_name = 'talker_listener_py'
+
+setup(
+    name=package_name,
+    version='0.1.0',
+    packages=find_packages(exclude=['test']),
+    data_files=[
+        ('share/ament_index/resource_index/packages', ['resource/' + package_name]),
+        ('share/' + package_name, ['package.xml']),
+        (os.path.join('share', package_name, 'launch'), glob('launch/*.launch.py')),
+    ],
+    install_requires=['setuptools'],
+    zip_safe=True,
+    maintainer='RosForge CI',
+    maintainer_email='ci@rosforge.dev',
+    description='Snapshot fixture talker_listener_py',
+    license='Apache-2.0',
+    entry_points={
+        'console_scripts': [
+            'listener = talker_listener_py.listener:main',
+            'talker = talker_listener_py.talker:main',
+        ],
+    },
+)
+
+=== src/talker_listener_py/talker_listener_py/__init__.py ===
+
+=== src/talker_listener_py/talker_listener_py/listener.py ===
+import rclpy
+from rclpy.node import Node
+from std_msgs.msg import String
+
+# >>> rosforge:user node-listener:imports
+# <<< rosforge:user node-listener:imports
+
+
+class ListenerNode(Node):
+    def __init__(self):
+        super().__init__('listener')
+
+        self.sub_chatter = self.create_subscription(String, '/chatter', self.on_sub_chatter, 10)
+
+        # >>> rosforge:user node-listener:init
+        self.get_logger().info('Node listener initialized')
+        # <<< rosforge:user node-listener:init
+
+    def on_sub_chatter(self, msg):
+        # >>> rosforge:user port-sub-chatter
+        self.get_logger().info(f'TODO: handle /chatter -> {msg}')
+        # <<< rosforge:user port-sub-chatter
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = ListenerNode()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()
+
+=== src/talker_listener_py/talker_listener_py/talker.py ===
+import rclpy
+from rclpy.node import Node
+from std_msgs.msg import String
+
+# >>> rosforge:user node-talker:imports
+# <<< rosforge:user node-talker:imports
+
+
+class TalkerNode(Node):
+    def __init__(self):
+        super().__init__('talker')
+
+        self.pub_chatter = self.create_publisher(String, '/chatter', 10)
+
+        self.timer_publish_timer = self.create_timer(0.5, self.on_timer_publish_timer)
+
+        # >>> rosforge:user node-talker:init
+        self.get_logger().info('Node talker initialized')
+        # <<< rosforge:user node-talker:init
+
+    def on_timer_publish_timer(self):
+        # >>> rosforge:user timer-pub
+        self.get_logger().info('TODO: timer publish_timer tick')
+        # <<< rosforge:user timer-pub
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = TalkerNode()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,281 @@
+---
+source: tests/codegen_snapshots.rs
+expression: format_generated_files(&params_timers_project())
+---
+=== src/params_timers_cpp/CMakeLists.txt ===
+cmake_minimum_required(VERSION 3.8)
+project(params_timers_cpp)
+
+if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(sensor_msgs REQUIRED)
+
+
+add_executable(cpp_driver src/cpp_driver.cpp)
+target_compile_features(cpp_driver PUBLIC cxx_std_17)
+ament_target_dependencies(cpp_driver
+  rclcpp
+  sensor_msgs
+)
+
+
+install(TARGETS
+  cpp_driver
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+install(DIRECTORY launch
+  DESTINATION share/${PROJECT_NAME}
+)
+
+ament_package()
+
+=== src/params_timers_cpp/launch/params_timers_cpp.launch.py ===
+from launch import LaunchDescription
+from launch_ros.actions import Node
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        Node(
+            package='params_timers_cpp',
+            executable='cpp_driver',
+            name='cpp_driver',
+            namespace='/robot_a',
+            output='screen',
+            remappings=[
+                ('/robot/scan', '/robot_a/scan'),
+            ],
+            parameters=[{
+                'gain': 2.5,
+            }],
+        ),
+    ])
+
+=== src/params_timers_cpp/package.xml ===
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>params_timers_cpp</name>
+  <version>0.2.0</version>
+  <description>C++ params and timers fixture</description>
+  <maintainer email="ci@rosforge.dev">RosForge CI</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>launch</depend>
+
+  <depend>launch_ros</depend>
+
+  <depend>rclcpp</depend>
+
+  <depend>sensor_msgs</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
+
+=== src/params_timers_cpp/src/cpp_driver.cpp ===
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "rclcpp/rclcpp.hpp"
+#include "sensor_msgs/msg/laser_scan.hpp"
+
+// >>> rosforge:user node-cpp-cfg:includes
+// <<< rosforge:user node-cpp-cfg:includes
+
+class CppDriver : public rclcpp::Node {
+public:
+  CppDriver()
+  : Node("cpp_driver") {
+    this->declare_parameter<bool>("enabled", true);
+    this->declare_parameter<int64_t>("max_count", static_cast<int64_t>(42));
+    this->declare_parameter<double>("gain", 1.5);
+    this->declare_parameter<std::string>("frame_id", std::string("base_link"));
+    this->declare_parameter<std::vector<int64_t>>("bins", std::vector<int64_t>{1, 2, 3});
+
+    pub_robot_scan_ = this->create_publisher<sensor_msgs::msg::LaserScan>("/robot/scan", rclcpp::QoS(rclcpp::KeepLast(5)).best_effort().transient_local());
+
+    timer_poll_sensor_ = this->create_wall_timer(
+      std::chrono::milliseconds(100),
+      [this]() { this->on_timer_poll_sensor(); });
+
+    // >>> rosforge:user node-cpp-cfg:init
+    RCLCPP_INFO(this->get_logger(), "Node cpp_driver initialized");
+    // <<< rosforge:user node-cpp-cfg:init
+  }
+
+private:
+  void on_timer_poll_sensor() {
+    // >>> rosforge:user t-cpp-poll
+    RCLCPP_INFO(this->get_logger(), "TODO: timer poll_sensor tick");
+    // <<< rosforge:user t-cpp-poll
+  }
+
+  rclcpp::Publisher<sensor_msgs::msg::LaserScan>::SharedPtr pub_robot_scan_;
+  rclcpp::TimerBase::SharedPtr timer_poll_sensor_;
+
+  // >>> rosforge:user node-cpp-cfg:members
+  // <<< rosforge:user node-cpp-cfg:members
+};
+
+int main(int argc, char ** argv) {
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<CppDriver>());
+  rclcpp::shutdown();
+  return 0;
+}
+
+=== src/params_timers_py/launch/params_timers_py.launch.py ===
+from launch import LaunchDescription
+from launch_ros.actions import Node
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        Node(
+            package='params_timers_py',
+            executable='py_controller',
+            name='controller_main',
+            namespace='/robot_a',
+            output='screen',
+            remappings=[
+                ('/robot/scan', '/robot_a/scan'),
+            ],
+            parameters=[{
+                'gain': 2.5,
+            }],
+        ),
+    ])
+
+=== src/params_timers_py/package.xml ===
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>params_timers_py</name>
+  <version>0.2.0</version>
+  <description>Python params and timers fixture</description>
+  <maintainer email="ci@rosforge.dev">RosForge CI</maintainer>
+  <license>MIT</license>
+
+  <depend>launch</depend>
+
+  <depend>launch_ros</depend>
+
+  <depend>rclpy</depend>
+
+  <depend>sensor_msgs</depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
+
+=== src/params_timers_py/params_timers_py/__init__.py ===
+
+=== src/params_timers_py/params_timers_py/py_controller.py ===
+import rclpy
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import LaserScan
+
+# >>> rosforge:user node-py-cfg:imports
+# <<< rosforge:user node-py-cfg:imports
+
+
+class PyController(Node):
+    def __init__(self):
+        super().__init__('py_controller')
+
+        self.declare_parameter('enabled', True)
+        self.declare_parameter('max_count', 42)
+        self.declare_parameter('gain', 1.5)
+        self.declare_parameter('frame_id', 'base_link')
+        self.declare_parameter('bins', [1, 2, 3])
+
+        self.sub_robot_scan = self.create_subscription(LaserScan, '/robot/scan', self.on_sub_robot_scan, qos_profile_sensor_data)
+
+        self.timer_control_loop = self.create_timer(0.05, self.on_timer_control_loop)
+        self.timer_heartbeat = self.create_timer(1, self.on_timer_heartbeat)
+
+        # >>> rosforge:user node-py-cfg:init
+        self.get_logger().info('Node py_controller initialized')
+        # <<< rosforge:user node-py-cfg:init
+
+    def on_sub_robot_scan(self, msg):
+        # >>> rosforge:user port-py-scan
+        self.get_logger().info(f'TODO: handle /robot/scan -> {msg}')
+        # <<< rosforge:user port-py-scan
+
+    def on_timer_control_loop(self):
+        # >>> rosforge:user t-fast
+        self.get_logger().info('TODO: timer control_loop tick')
+        # <<< rosforge:user t-fast
+
+    def on_timer_heartbeat(self):
+        # >>> rosforge:user t-slow
+        self.get_logger().info('TODO: timer heartbeat tick')
+        # <<< rosforge:user t-slow
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = PyController()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()
+
+=== src/params_timers_py/resource/params_timers_py ===
+
+=== src/params_timers_py/setup.cfg ===
+[develop]
+script_dir=$base/lib/params_timers_py
+[install]
+install_scripts=$base/lib/params_timers_py
+
+=== src/params_timers_py/setup.py ===
+from glob import glob
+import os
+from setuptools import find_packages, setup
+
+package_name = 'params_timers_py'
+
+setup(
+    name=package_name,
+    version='0.2.0',
+    packages=find_packages(exclude=['test']),
+    data_files=[
+        ('share/ament_index/resource_index/packages', ['resource/' + package_name]),
+        ('share/' + package_name, ['package.xml']),
+        (os.path.join('share', package_name, 'launch'), glob('launch/*.launch.py')),
+    ],
+    install_requires=['setuptools'],
+    zip_safe=True,
+    maintainer='RosForge CI',
+    maintainer_email='ci@rosforge.dev',
+    description='Python params and timers fixture',
+    license='MIT',
+    entry_points={
+        'console_scripts': [
+            'py_controller = params_timers_py.py_controller:main',
+        ],
+    },
+)
