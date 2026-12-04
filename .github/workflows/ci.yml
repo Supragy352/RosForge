@@ -66,3 +66,6 @@ jobs:
 
       - name: Run Cargo tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Run ROS 2 Jazzy container smoke test
+        run: bash scripts/ci_build.sh --docker

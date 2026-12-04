@@ -18,6 +18,10 @@ path = "src/main.rs"
 name = "export_bindings"
 path = "src/bin/export_bindings.rs"
 
+[[bin]]
+name = "generate_example"
+path = "src/bin/generate_example.rs"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
