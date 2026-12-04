@@ -9,6 +9,7 @@ import {
   type FileResolution,
   type GeneratePreview,
   type InterfaceCatalog,
+  type InterfaceDefinition,
   type LaunchFile,
   type Package,
   type PackageLang,
@@ -117,6 +118,7 @@ interface ProjectStoreState {
   diagnostics: Diagnostic[];
   catalog: InterfaceCatalog | null;
   loadingCatalog: boolean;
+  interfaceDefinitions: Record<string, InterfaceDefinition>;
   selected: SelectedEntity | null;
   bottomTab: BottomTab;
   bottomPanelOpen: boolean;
@@ -141,6 +143,7 @@ interface ProjectStoreState {
   saveNow: () => Promise<boolean>;
   runValidation: () => Promise<void>;
   loadCatalog: (refresh?: boolean) => Promise<void>;
+  loadInterfaceDefinition: (interfaceType: string) => Promise<InterfaceDefinition | null>;
 
   mutateProject: (mutator: (prev: Project) => Project, skipAutosave?: boolean) => void;
 
@@ -236,6 +239,7 @@ export const useProjectStore = create<ProjectStoreState>()(
         diagnostics: [],
         catalog: null,
         loadingCatalog: false,
+        interfaceDefinitions: {},
         selected: null,
         bottomTab: "problems",
         bottomPanelOpen: true,
@@ -381,6 +385,23 @@ export const useProjectStore = create<ProjectStoreState>()(
           } catch (err) {
             set({ loadingCatalog: false });
             get().appendLog("warn", `Interface catalog load failed: ${formatErr(err)}`);
+          }
+        },
+
+        loadInterfaceDefinition: async (interfaceType) => {
+          const key = interfaceType.trim();
+          if (!key) return null;
+          const existing =
+            get().interfaceDefinitions[key] ?? get().catalog?.definitions?.[key];
+          if (existing) return existing;
+          try {
+            const def = await commands.showInterface(key);
+            set((s) => ({
+              interfaceDefinitions: { ...s.interfaceDefinitions, [key]: def },
+            }));
+            return def;
+          } catch {
+            return null;
           }
         },
 

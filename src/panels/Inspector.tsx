@@ -24,6 +24,7 @@ import type {
   QosReliability,
   RosChannel,
   RosNode,
+  Timer,
 } from "../bindings";
 import {
   defaultParamValueForType,
@@ -32,6 +33,8 @@ import {
   useProjectStore,
 } from "../store/useProjectStore";
 import { useRunnerStore } from "../store/useRunnerStore";
+import { behaviorLabel, isBehaviorHostPortKind } from "../utils/behaviors";
+import { BehaviorEditor } from "./BehaviorEditor";
 
 const LICENSES = [
   "Apache-2.0",
@@ -463,18 +466,24 @@ function PackageInspector({ pkg }: { pkg: Package }) {
 
 function PortRowEditor({
   pkgId,
-  nodeId,
+  node,
   port,
-  channelName,
+  channel,
+  channelsById,
 }: {
   pkgId: string;
-  nodeId: string;
+  node: RosNode;
   port: Port;
-  channelName: string;
+  channel: RosChannel | undefined;
+  channelsById: Map<string, RosChannel>;
 }) {
   const updatePort = useProjectStore((s) => s.updatePort);
   const deletePort = useProjectStore((s) => s.deletePort);
   const [expanded, setExpanded] = useState(false);
+
+  const nodeId = node.id;
+  const channelName = channel?.name ?? "(missing)";
+  const behBadge = behaviorLabel(port.behavior);
 
   const presetValue = port.qos.preset;
   const customQos: CustomQos =
@@ -509,6 +518,11 @@ function PortRowEditor({
             {port.kind}
           </span>
           <span className="truncate font-mono text-[11px]">{channelName}</span>
+          {behBadge && (
+            <span className="shrink-0 rounded bg-violet-500/20 px-1 py-0.5 font-mono text-[9px] font-semibold text-violet-600 dark:text-violet-300">
+              {behBadge}
+            </span>
+          )}
         </button>
         <button
           type="button"
@@ -614,7 +628,107 @@ function PortRowEditor({
               </Field>
             </div>
           )}
+
+          {isBehaviorHostPortKind(port.kind) && (
+            <BehaviorEditor
+              hostKind={port.kind}
+              node={node}
+              hostChannel={channel}
+              channelsById={channelsById}
+              behavior={port.behavior}
+              onChange={(behavior) =>
+                updatePort(pkgId, nodeId, port.id, { behavior })
+              }
+            />
+          )}
         </div>
+      )}
+    </div>
+  );
+}
+
+function TimerRowEditor({
+  pkgId,
+  node,
+  timer,
+  timerUnit,
+  channelsById,
+}: {
+  pkgId: string;
+  node: RosNode;
+  timer: Timer;
+  timerUnit: "ms" | "hz";
+  channelsById: Map<string, RosChannel>;
+}) {
+  const updateTimer = useProjectStore((s) => s.updateTimer);
+  const deleteTimer = useProjectStore((s) => s.deleteTimer);
+  const [expanded, setExpanded] = useState(false);
+
+  const behBadge = behaviorLabel(timer.behavior);
+  const displayVal =
+    timerUnit === "ms"
+      ? timer.periodMs
+      : Number((1000 / Math.max(1, timer.periodMs)).toFixed(2));
+
+  return (
+    <div className="space-y-2 rounded-lg border border-slate-200 p-2 dark:border-slate-800">
+      <div className="flex items-center gap-1.5">
+        <input
+          type="text"
+          value={timer.name}
+          onChange={(e) =>
+            updateTimer(pkgId, node.id, timer.id, { name: e.target.value })
+          }
+          className="inspector-input min-w-0 flex-1 font-mono text-[11px]"
+        />
+        <input
+          type="number"
+          min={timerUnit === "ms" ? 1 : 0.01}
+          step={timerUnit === "ms" ? 10 : 0.5}
+          value={displayVal}
+          onChange={(e) => {
+            const n = Number(e.target.value);
+            if (!Number.isFinite(n) || n <= 0) return;
+            const periodMs =
+              timerUnit === "ms"
+                ? Math.max(1, Math.round(n))
+                : Math.max(1, Math.round(1000 / n));
+            updateTimer(pkgId, node.id, timer.id, { periodMs });
+          }}
+          className="inspector-input w-16 font-mono text-[11px]"
+        />
+        <span className="font-mono text-[10px] text-slate-500">{timerUnit}</span>
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold transition ${
+            behBadge
+              ? "border-violet-500/40 bg-violet-500/20 text-violet-600 dark:text-violet-300"
+              : "border-slate-300 text-slate-500 hover:border-violet-400 dark:border-slate-700"
+          }`}
+          title="Configure timer behavior template"
+        >
+          {behBadge ?? "Behavior"}
+        </button>
+        <button
+          type="button"
+          onClick={() => deleteTimer(pkgId, node.id, timer.id)}
+          className="rounded p-1 text-rose-400 hover:bg-rose-500/15"
+        >
+          <Trash2 className="h-3 w-3" />
+        </button>
+      </div>
+
+      {expanded && (
+        <BehaviorEditor
+          hostKind="timer"
+          node={node}
+          channelsById={channelsById}
+          behavior={timer.behavior}
+          onChange={(behavior) =>
+            updateTimer(pkgId, node.id, timer.id, { behavior })
+          }
+        />
       )}
     </div>
   );
@@ -733,8 +847,6 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
   const deleteNode = useProjectStore((s) => s.deleteNode);
   const addParam = useProjectStore((s) => s.addParam);
   const addTimer = useProjectStore((s) => s.addTimer);
-  const updateTimer = useProjectStore((s) => s.updateTimer);
-  const deleteTimer = useProjectStore((s) => s.deleteTimer);
   const building = useRunnerStore((s) => s.building);
   const runSingleNode = useRunnerStore((s) => s.runSingleNode);
   const openNodeSource = useRunnerStore((s) => s.openNodeSource);
@@ -850,10 +962,10 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
         </div>
       </div>
 
-      {/* Ports (F1.15) */}
+      {/* Ports (F1.15 & F3.3) */}
       <div className="space-y-1.5 border-t border-slate-200 pt-3 dark:border-slate-800">
         <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-          Ports ({node.ports.length}) — click to edit QoS
+          Ports ({node.ports.length}) — click for QoS &amp; Behavior
         </div>
         {node.ports.length === 0 ? (
           <div className="text-[11px] text-slate-500">
@@ -864,9 +976,10 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
             <PortRowEditor
               key={pt.id}
               pkgId={pkgId}
-              nodeId={node.id}
+              node={node}
               port={pt}
-              channelName={channelsById.get(pt.channelId)?.name ?? "(missing)"}
+              channel={channelsById.get(pt.channelId)}
+              channelsById={channelsById}
             />
           ))
         )}
@@ -917,51 +1030,16 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
             </button>
           </div>
         </div>
-        {node.timers.map((timer) => {
-          const displayVal =
-            timerUnit === "ms"
-              ? timer.periodMs
-              : Number((1000 / Math.max(1, timer.periodMs)).toFixed(2));
-          return (
-            <div
-              key={timer.id}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-200 p-2 dark:border-slate-800"
-            >
-              <input
-                type="text"
-                value={timer.name}
-                onChange={(e) =>
-                  updateTimer(pkgId, node.id, timer.id, { name: e.target.value })
-                }
-                className="inspector-input flex-1 font-mono text-[11px]"
-              />
-              <input
-                type="number"
-                min={timerUnit === "ms" ? 1 : 0.01}
-                step={timerUnit === "ms" ? 10 : 0.5}
-                value={displayVal}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  if (!Number.isFinite(n) || n <= 0) return;
-                  const periodMs =
-                    timerUnit === "ms"
-                      ? Math.max(1, Math.round(n))
-                      : Math.max(1, Math.round(1000 / n));
-                  updateTimer(pkgId, node.id, timer.id, { periodMs });
-                }}
-                className="inspector-input w-20 font-mono text-[11px]"
-              />
-              <span className="font-mono text-[10px] text-slate-500">{timerUnit}</span>
-              <button
-                type="button"
-                onClick={() => deleteTimer(pkgId, node.id, timer.id)}
-                className="rounded p-1 text-rose-400 hover:bg-rose-500/15"
-              >
-                <Trash2 className="h-3 w-3" />
-              </button>
-            </div>
-          );
-        })}
+        {node.timers.map((timer) => (
+          <TimerRowEditor
+            key={timer.id}
+            pkgId={pkgId}
+            node={node}
+            timer={timer}
+            timerUnit={timerUnit}
+            channelsById={channelsById}
+          />
+        ))}
       </div>
     </div>
   );

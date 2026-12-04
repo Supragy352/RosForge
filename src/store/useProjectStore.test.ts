@@ -110,4 +110,39 @@ describe("useProjectStore (M1 graph mutations & undo/redo)", () => {
     expect(updatedNodes[0].ports).toHaveLength(0);
     expect(updatedNodes[1].ports).toHaveLength(0);
   });
+
+  it("attaches and undoes M3 behavior templates on ports and timers", () => {
+    const pkgId = useProjectStore.getState().addPackage("python")!;
+    const nodeId = useProjectStore.getState().addNode(pkgId)!;
+    const chId = useProjectStore.getState().addChannel("topic", undefined, "/count", "std_msgs/msg/Int32")!;
+    const pubPortId = useProjectStore.getState().connectNodeAndChannel(nodeId, chId, "pub")!;
+    const subPortId = useProjectStore.getState().connectNodeAndChannel(nodeId, chId, "sub")!;
+    useProjectStore.getState().addTimer(pkgId, nodeId);
+
+    const timerId = useProjectStore.getState().project!.packages[0].nodes[0].timers[0].id;
+    useProjectStore.getState().updateTimer(pkgId, nodeId, timerId, {
+      behavior: {
+        template: "waveform",
+        target_port_id: pubPortId,
+        field: "data",
+        mode: "counter",
+        amplitude: 1.0,
+        frequency_hz: 1.0,
+        step: 1.0,
+      },
+    });
+    useProjectStore.getState().updatePort(pkgId, nodeId, subPortId, {
+      behavior: { template: "log_message", level: "info", fields: ["data"] },
+    });
+
+    const node = useProjectStore.getState().project!.packages[0].nodes[0];
+    expect(node.timers[0].behavior?.template).toBe("waveform");
+    expect(node.ports.find((p) => p.id === subPortId)?.behavior?.template).toBe("log_message");
+
+    // Undo removes the sub port behavior while keeping the timer behavior
+    useProjectStore.temporal.getState().undo();
+    const afterUndo = useProjectStore.getState().project!.packages[0].nodes[0];
+    expect(afterUndo.ports.find((p) => p.id === subPortId)?.behavior).toBeNull();
+    expect(afterUndo.timers[0].behavior?.template).toBe("waveform");
+  });
 });
