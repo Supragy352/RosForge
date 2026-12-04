@@ -102,8 +102,8 @@ pub fn run() {
             .join("src")
             .join("bindings.ts");
         if bindings_path.parent().is_some_and(|p| p.exists()) {
-            if let Err(err) = builder.export(Typescript::default(), &bindings_path) {
-                eprintln!("Warning: failed to export TypeScript bindings: {err}");
+            if let Err(err) = export_typescript_bindings(&bindings_path) {
+                eprintln!("Warning: {err}");
             }
         }
     }

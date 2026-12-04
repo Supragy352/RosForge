@@ -131,21 +131,31 @@ pub fn create_example_project(
     if ws_trimmed.is_empty() {
         return Err("Workspace path cannot be empty".to_string());
     }
-    let ws_expanded = project::expand_tilde(ws_trimmed).display().to_string();
+    let ws_path = project::expand_tilde(ws_trimmed);
+    let ws_expanded = ws_path.display().to_string();
 
-    let (maint_name, maint_email) = {
-        let settings = state
-            .settings
-            .lock()
-            .map_err(|_| "settings lock poisoned".to_string())?;
-        (
-            settings.default_maintainer_name.clone(),
-            settings.default_maintainer_email.clone(),
-        )
+    // Never clobber an existing project: reopen it instead (and still record recent + active state).
+    let proj = if project::project_file_path(&ws_path).exists() {
+        let mut loaded = project::load_project(&ws_path).map_err(|e| e.to_string())?;
+        loaded.workspace_path = ws_expanded;
+        loaded
+    } else {
+        let (maint_name, maint_email) = {
+            let settings = state
+                .settings
+                .lock()
+                .map_err(|_| "settings lock poisoned".to_string())?;
+            (
+                settings.default_maintainer_name.clone(),
+                settings.default_maintainer_email.clone(),
+            )
+        };
+
+        let example =
+            project::build_talker_listener_example(&ws_expanded, &maint_name, &maint_email);
+        project::save_project(&example).map_err(|e| e.to_string())?;
+        example
     };
-
-    let proj = project::build_talker_listener_example(&ws_expanded, &maint_name, &maint_email);
-    project::save_project(&proj).map_err(|e| e.to_string())?;
 
     {
         let mut settings = state

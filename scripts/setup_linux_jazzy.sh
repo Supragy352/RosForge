@@ -70,8 +70,11 @@ if [ -f "$HOME/.cargo/env" ]; then
 fi
 
 echo "=== [5/5] Verifying toolchain ==="
+# ROS setup.bash reads unset vars (COLCON_TRACE etc.); relax -u while sourcing.
+set +u
 # shellcheck disable=SC1091
 source /opt/ros/jazzy/setup.bash
+set -u
 echo "ROS_DISTRO : ${ROS_DISTRO}"
 echo "ros2       : $(command -v ros2)"
 echo "colcon     : $(command -v colcon)"
