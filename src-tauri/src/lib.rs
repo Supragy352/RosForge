@@ -112,6 +112,7 @@ pub fn run() {
     let runner_for_exit = app_state.runner.clone();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(app_state)
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {

@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { X, Save, RotateCcw } from "lucide-react";
+import { FolderSearch, X, Save, RotateCcw } from "lucide-react";
 import {
   DEFAULT_SETTINGS,
   useAppStore,
   type ResolvedSettings,
 } from "../store/useAppStore";
+import { pickFolderDialog } from "../utils/dialog";
 
 export function SettingsModal() {
   const open = useAppStore((s) => s.settingsOpen);
@@ -89,18 +90,41 @@ export function SettingsModal() {
               <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Default Workspace Path
               </label>
-              <input
-                type="text"
-                value={draft.defaultWorkspace ?? ""}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    defaultWorkspace: e.target.value.trim() ? e.target.value : null,
-                  })
-                }
-                placeholder="~/ros2_ws"
-                className="w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-              />
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={draft.defaultWorkspace ?? ""}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      defaultWorkspace: e.target.value.trim() ? e.target.value : null,
+                    })
+                  }
+                  placeholder="~/ros2_ws"
+                  className="min-w-0 flex-1 rounded-md border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const picked = await pickFolderDialog(
+                        "Select Default ROS 2 Workspace",
+                        draft.defaultWorkspace ?? undefined
+                      );
+                      if (picked) {
+                        setDraft({ ...draft, defaultWorkspace: picked });
+                      }
+                    } catch {
+                      // Ignore when native dialog is unavailable; user can still type.
+                    }
+                  }}
+                  title="Browse for default workspace folder"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                >
+                  <FolderSearch className="h-3.5 w-3.5 text-sky-500" />
+                  Browse
+                </button>
+              </div>
             </div>
 
             <div>
