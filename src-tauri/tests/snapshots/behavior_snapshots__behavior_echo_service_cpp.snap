@@ -1,0 +1,81 @@
+---
+source: tests/behavior_snapshots.rs
+expression: "render_node_source(&echo_service_fixture(PackageLang::Cpp))"
+---
+=== src/beh_echo_service_cpp/src/echo_srv_node.cpp ===
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "rclcpp/rclcpp.hpp"
+#include "example_interfaces/srv/add_two_ints.hpp"
+#include "std_srvs/srv/trigger.hpp"
+
+// >>> rosforge:user node-echo-srv:includes
+// <<< rosforge:user node-echo-srv:includes
+
+class EchoSrvNode : public rclcpp::Node {
+public:
+  EchoSrvNode()
+  : Node("echo_srv_node") {
+    srv_reset_ = this->create_service<std_srvs::srv::Trigger>(
+      "/reset",
+      [this](
+        const std::shared_ptr<std_srvs::srv::Trigger::Request> request,
+        std::shared_ptr<std_srvs::srv::Trigger::Response> response) {
+        this->on_srv_reset(request, response);
+      });
+    srv_add_const_ = this->create_service<example_interfaces::srv::AddTwoInts>(
+      "/add_const",
+      [this](
+        const std::shared_ptr<example_interfaces::srv::AddTwoInts::Request> request,
+        std::shared_ptr<example_interfaces::srv::AddTwoInts::Response> response) {
+        this->on_srv_add_const(request, response);
+      });
+
+    // >>> rosforge:user node-echo-srv:init
+    RCLCPP_INFO(this->get_logger(), "Node echo_srv_node initialized");
+    // <<< rosforge:user node-echo-srv:init
+  }
+
+private:
+  void on_srv_reset(
+    const std::shared_ptr<std_srvs::srv::Trigger::Request> request,
+    std::shared_ptr<std_srvs::srv::Trigger::Response> response) {
+    (void)request;
+    (void)response;
+    // >>> rosforge:behavior pt-srv-trigger
+    response->success = true;
+    response->message = std::string("OK");
+    // <<< rosforge:behavior pt-srv-trigger
+    // >>> rosforge:user pt-srv-trigger
+    // <<< rosforge:user pt-srv-trigger
+  }
+
+  void on_srv_add_const(
+    const std::shared_ptr<example_interfaces::srv::AddTwoInts::Request> request,
+    std::shared_ptr<example_interfaces::srv::AddTwoInts::Response> response) {
+    (void)request;
+    (void)response;
+    // >>> rosforge:behavior pt-srv-add
+    response->sum = static_cast<decltype(response->sum)>(42);
+    // <<< rosforge:behavior pt-srv-add
+    // >>> rosforge:user pt-srv-add
+    // <<< rosforge:user pt-srv-add
+  }
+
+  rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr srv_reset_;
+  rclcpp::Service<example_interfaces::srv::AddTwoInts>::SharedPtr srv_add_const_;
+
+  // >>> rosforge:user node-echo-srv:members
+  // <<< rosforge:user node-echo-srv:members
+};
+
+int main(int argc, char ** argv) {
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<EchoSrvNode>());
+  rclcpp::shutdown();
+  return 0;
+}

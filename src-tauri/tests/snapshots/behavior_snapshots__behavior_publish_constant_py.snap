@@ -1,0 +1,50 @@
+---
+source: tests/behavior_snapshots.rs
+expression: "render_node_source(&publish_constant_fixture(PackageLang::Python))"
+---
+=== src/beh_publish_constant_py/beh_publish_constant_py/const_pub.py ===
+import rclpy
+from rclpy.node import Node
+from geometry_msgs.msg import Twist
+
+# >>> rosforge:user node-const:imports
+# <<< rosforge:user node-const:imports
+
+
+class ConstPub(Node):
+    def __init__(self):
+        super().__init__('const_pub')
+
+        self.pub_cmd_vel = self.create_publisher(Twist, '/cmd_vel', 10)
+
+        self.timer_send_cmd = self.create_timer(0.1, self.on_timer_send_cmd)
+
+        # >>> rosforge:user node-const:init
+        self.get_logger().info('Node const_pub initialized')
+        # <<< rosforge:user node-const:init
+
+    def on_timer_send_cmd(self):
+        # >>> rosforge:behavior t-const
+        msg = Twist()
+        msg.angular.z = type(msg.angular.z)(-0.25)
+        msg.linear.x = type(msg.linear.x)(0.5)
+        self.pub_cmd_vel.publish(msg)
+        # <<< rosforge:behavior t-const
+        # >>> rosforge:user t-const
+        # <<< rosforge:user t-const
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = ConstPub()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()

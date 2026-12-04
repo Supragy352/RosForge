@@ -1,0 +1,127 @@
+---
+source: tests/behavior_snapshots.rs
+expression: "render_node_source(&fake_action_fixture(PackageLang::Cpp))"
+---
+=== src/beh_fake_action_cpp/src/fake_act_node.cpp ===
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <thread>
+#include <type_traits>
+#include <vector>
+
+#include "rclcpp/rclcpp.hpp"
+#include "rclcpp_action/rclcpp_action.hpp"
+#include "action_tutorials_interfaces/action/fibonacci.hpp"
+
+// >>> rosforge:user node-fake-act:includes
+// <<< rosforge:user node-fake-act:includes
+
+namespace rosforge_detail {
+template <typename T, typename = void>
+struct HasProgressField : std::false_type {};
+
+template <typename T>
+struct HasProgressField<T, std::void_t<decltype(std::declval<T &>().progress = 0.0)>>
+  : std::true_type {};
+
+template <typename T, typename = void>
+struct HasPercentCompleteField : std::false_type {};
+
+template <typename T>
+struct HasPercentCompleteField<
+  T,
+  std::void_t<decltype(std::declval<T &>().percent_complete = 0.0)>>
+  : std::true_type {};
+
+template <typename T>
+inline void set_progress_if_present(T & feedback, double progress) {
+  if constexpr (HasProgressField<T>::value) {
+    feedback.progress = static_cast<decltype(feedback.progress)>(progress);
+  } else if constexpr (HasPercentCompleteField<T>::value) {
+    feedback.percent_complete =
+      static_cast<decltype(feedback.percent_complete)>(progress * 100.0);
+  } else {
+    (void)feedback;
+    (void)progress;
+  }
+}
+}  // namespace rosforge_detail
+
+class FakeActNode : public rclcpp::Node {
+public:
+  FakeActNode()
+  : Node("fake_act_node") {
+    action_srv_fibonacci_ = rclcpp_action::create_server<action_tutorials_interfaces::action::Fibonacci>(
+      this,
+      "/fibonacci",
+      [this](const rclcpp_action::GoalUUID & uuid, std::shared_ptr<const action_tutorials_interfaces::action::Fibonacci::Goal> goal) {
+        return this->on_action_srv_fibonacci_goal(uuid, goal);
+      },
+      [this](const std::shared_ptr<rclcpp_action::ServerGoalHandle<action_tutorials_interfaces::action::Fibonacci>> goal_handle) {
+        return this->on_action_srv_fibonacci_cancel(goal_handle);
+      },
+      [this](const std::shared_ptr<rclcpp_action::ServerGoalHandle<action_tutorials_interfaces::action::Fibonacci>> goal_handle) {
+        std::thread([this, goal_handle]() { this->on_action_srv_fibonacci_execute(goal_handle); }).detach();
+      });
+
+    // >>> rosforge:user node-fake-act:init
+    RCLCPP_INFO(this->get_logger(), "Node fake_act_node initialized");
+    // <<< rosforge:user node-fake-act:init
+  }
+
+private:
+  rclcpp_action::GoalResponse on_action_srv_fibonacci_goal(
+    const rclcpp_action::GoalUUID & uuid,
+    std::shared_ptr<const action_tutorials_interfaces::action::Fibonacci::Goal> goal) {
+    (void)uuid;
+    (void)goal;
+    // >>> rosforge:user pt-act-srv:goal
+    RCLCPP_INFO(this->get_logger(), "TODO: evaluate goal on /fibonacci");
+    return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
+    // <<< rosforge:user pt-act-srv:goal
+  }
+
+  rclcpp_action::CancelResponse on_action_srv_fibonacci_cancel(
+    const std::shared_ptr<rclcpp_action::ServerGoalHandle<action_tutorials_interfaces::action::Fibonacci>> goal_handle) {
+    (void)goal_handle;
+    // >>> rosforge:user pt-act-srv:cancel
+    RCLCPP_INFO(this->get_logger(), "TODO: handle cancel on /fibonacci");
+    return rclcpp_action::CancelResponse::ACCEPT;
+    // <<< rosforge:user pt-act-srv:cancel
+  }
+
+  void on_action_srv_fibonacci_execute(
+    const std::shared_ptr<rclcpp_action::ServerGoalHandle<action_tutorials_interfaces::action::Fibonacci>> goal_handle) {
+    auto result = std::make_shared<action_tutorials_interfaces::action::Fibonacci::Result>();
+    // >>> rosforge:behavior pt-act-srv
+    for (std::uint32_t step = 0; step < 4U; ++step) {
+      if (goal_handle->is_canceling()) {
+        goal_handle->canceled(result);
+        return;
+      }
+      auto feedback = std::make_shared<action_tutorials_interfaces::action::Fibonacci::Feedback>();
+      const double progress = static_cast<double>(step + 1U) / static_cast<double>(4U);
+      rosforge_detail::set_progress_if_present(*feedback, progress);
+      goal_handle->publish_feedback(feedback);
+      std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    }
+    goal_handle->succeed(result);
+    // <<< rosforge:behavior pt-act-srv
+    // >>> rosforge:user pt-act-srv
+    // <<< rosforge:user pt-act-srv
+  }
+
+  rclcpp_action::Server<action_tutorials_interfaces::action::Fibonacci>::SharedPtr action_srv_fibonacci_;
+
+  // >>> rosforge:user node-fake-act:members
+  // <<< rosforge:user node-fake-act:members
+};
+
+int main(int argc, char ** argv) {
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<FakeActNode>());
+  rclcpp::shutdown();
+  return 0;
+}

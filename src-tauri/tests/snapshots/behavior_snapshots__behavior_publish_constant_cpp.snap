@@ -1,0 +1,57 @@
+---
+source: tests/behavior_snapshots.rs
+expression: "render_node_source(&publish_constant_fixture(PackageLang::Cpp))"
+---
+=== src/beh_publish_constant_cpp/src/const_pub.cpp ===
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "rclcpp/rclcpp.hpp"
+#include "geometry_msgs/msg/twist.hpp"
+
+// >>> rosforge:user node-const:includes
+// <<< rosforge:user node-const:includes
+
+class ConstPub : public rclcpp::Node {
+public:
+  ConstPub()
+  : Node("const_pub") {
+    pub_cmd_vel_ = this->create_publisher<geometry_msgs::msg::Twist>("/cmd_vel", rclcpp::QoS(10));
+
+    timer_send_cmd_ = this->create_wall_timer(
+      std::chrono::milliseconds(100),
+      [this]() { this->on_timer_send_cmd(); });
+
+    // >>> rosforge:user node-const:init
+    RCLCPP_INFO(this->get_logger(), "Node const_pub initialized");
+    // <<< rosforge:user node-const:init
+  }
+
+private:
+  void on_timer_send_cmd() {
+    // >>> rosforge:behavior t-const
+    geometry_msgs::msg::Twist msg{};
+    msg.angular.z = static_cast<decltype(msg.angular.z)>(-0.25);
+    msg.linear.x = static_cast<decltype(msg.linear.x)>(0.5);
+    pub_cmd_vel_->publish(msg);
+    // <<< rosforge:behavior t-const
+    // >>> rosforge:user t-const
+    // <<< rosforge:user t-const
+  }
+
+  rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr pub_cmd_vel_;
+  rclcpp::TimerBase::SharedPtr timer_send_cmd_;
+
+  // >>> rosforge:user node-const:members
+  // <<< rosforge:user node-const:members
+};
+
+int main(int argc, char ** argv) {
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<ConstPub>());
+  rclcpp::shutdown();
+  return 0;
+}

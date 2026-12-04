@@ -1,0 +1,52 @@
+---
+source: tests/behavior_snapshots.rs
+expression: "render_node_source(&republish_fixture(PackageLang::Python))"
+---
+=== src/beh_republish_py/beh_republish_py/relay_node.py ===
+import time
+import rclpy
+from rclpy.node import Node
+from std_msgs.msg import Float64
+
+# >>> rosforge:user node-repub:imports
+# <<< rosforge:user node-repub:imports
+
+
+class RelayNode(Node):
+    def __init__(self):
+        super().__init__('relay_node')
+
+        self.pub_throttled = self.create_publisher(Float64, '/throttled', 10)
+        self.sub_raw = self.create_subscription(Float64, '/raw', self.on_sub_raw, 10)
+
+        self._last_republish_pt_sub = 0.0
+
+        # >>> rosforge:user node-repub:init
+        self.get_logger().info('Node relay_node initialized')
+        # <<< rosforge:user node-repub:init
+
+    def on_sub_raw(self, msg):
+        # >>> rosforge:behavior pt-sub
+        _now = time.monotonic()
+        if (_now - self._last_republish_pt_sub) >= (1.0 / 5.0):
+            self._last_republish_pt_sub = _now
+            self.pub_throttled.publish(msg)
+        # <<< rosforge:behavior pt-sub
+        # >>> rosforge:user pt-sub
+        # <<< rosforge:user pt-sub
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = RelayNode()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()

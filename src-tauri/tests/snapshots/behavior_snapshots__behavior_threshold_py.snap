@@ -1,0 +1,48 @@
+---
+source: tests/behavior_snapshots.rs
+expression: "render_node_source(&threshold_fixture(PackageLang::Python))"
+---
+=== src/beh_threshold_py/beh_threshold_py/threshold_node.py ===
+import rclpy
+from rclpy.node import Node
+from std_msgs.msg import Bool, Float64
+
+# >>> rosforge:user node-thresh:imports
+# <<< rosforge:user node-thresh:imports
+
+
+class ThresholdNode(Node):
+    def __init__(self):
+        super().__init__('threshold_node')
+
+        self.pub_overheat = self.create_publisher(Bool, '/overheat', 10)
+        self.sub_temp = self.create_subscription(Float64, '/temp', self.on_sub_temp, 10)
+
+        # >>> rosforge:user node-thresh:init
+        self.get_logger().info('Node threshold_node initialized')
+        # <<< rosforge:user node-thresh:init
+
+    def on_sub_temp(self, msg):
+        # >>> rosforge:behavior pt-sub
+        out_msg = Bool()
+        out_msg.data = bool(float(msg.data) >= 75.5)
+        self.pub_overheat.publish(out_msg)
+        # <<< rosforge:behavior pt-sub
+        # >>> rosforge:user pt-sub
+        # <<< rosforge:user pt-sub
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = ThresholdNode()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()

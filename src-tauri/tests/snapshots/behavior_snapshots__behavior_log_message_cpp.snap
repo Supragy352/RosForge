@@ -1,0 +1,73 @@
+---
+source: tests/behavior_snapshots.rs
+expression: "render_node_source(&log_message_fixture(PackageLang::Cpp))"
+---
+=== src/beh_log_message_cpp/src/logger_node.cpp ===
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "rclcpp/rclcpp.hpp"
+#include "geometry_msgs/msg/twist.hpp"
+#include "std_msgs/msg/string.hpp"
+
+// >>> rosforge:user node-logger:includes
+// <<< rosforge:user node-logger:includes
+
+class LoggerNode : public rclcpp::Node {
+public:
+  LoggerNode()
+  : Node("logger_node") {
+    sub_chatter_ = this->create_subscription<std_msgs::msg::String>(
+      "/chatter",
+      rclcpp::QoS(10),
+      [this](const std_msgs::msg::String::SharedPtr msg) { this->on_sub_chatter(msg); });
+    sub_cmd_vel_ = this->create_subscription<geometry_msgs::msg::Twist>(
+      "/cmd_vel",
+      rclcpp::QoS(10),
+      [this](const geometry_msgs::msg::Twist::SharedPtr msg) { this->on_sub_cmd_vel(msg); });
+
+    // >>> rosforge:user node-logger:init
+    RCLCPP_INFO(this->get_logger(), "Node logger_node initialized");
+    // <<< rosforge:user node-logger:init
+  }
+
+private:
+  void on_sub_chatter(const std_msgs::msg::String::SharedPtr msg) {
+    (void)msg;
+    // >>> rosforge:behavior pt-sub-all
+    RCLCPP_INFO(this->get_logger(), "[/chatter] %s", to_yaml(*msg).c_str());
+    // <<< rosforge:behavior pt-sub-all
+    // >>> rosforge:user pt-sub-all
+    // <<< rosforge:user pt-sub-all
+  }
+
+  void on_sub_cmd_vel(const geometry_msgs::msg::Twist::SharedPtr msg) {
+    (void)msg;
+    // >>> rosforge:behavior pt-sub-fields
+    std::ostringstream oss;
+    oss << std::boolalpha;
+    oss << "linear.x=" << msg->linear.x;
+    oss << ", angular.z=" << msg->angular.z;
+    RCLCPP_WARN(this->get_logger(), "[/cmd_vel] %s", oss.str().c_str());
+    // <<< rosforge:behavior pt-sub-fields
+    // >>> rosforge:user pt-sub-fields
+    // <<< rosforge:user pt-sub-fields
+  }
+
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr sub_chatter_;
+  rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr sub_cmd_vel_;
+
+  // >>> rosforge:user node-logger:members
+  // <<< rosforge:user node-logger:members
+};
+
+int main(int argc, char ** argv) {
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<LoggerNode>());
+  rclcpp::shutdown();
+  return 0;
+}

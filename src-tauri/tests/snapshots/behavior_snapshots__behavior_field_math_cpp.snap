@@ -1,0 +1,61 @@
+---
+source: tests/behavior_snapshots.rs
+expression: "render_node_source(&field_math_fixture(PackageLang::Cpp))"
+---
+=== src/beh_field_math_cpp/src/math_node.cpp ===
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "rclcpp/rclcpp.hpp"
+#include "geometry_msgs/msg/twist.hpp"
+#include "std_msgs/msg/float64.hpp"
+
+// >>> rosforge:user node-math:includes
+// <<< rosforge:user node-math:includes
+
+class MathNode : public rclcpp::Node {
+public:
+  MathNode()
+  : Node("math_node") {
+    pub_speed_out_ = this->create_publisher<std_msgs::msg::Float64>("/speed_out", rclcpp::QoS(10));
+    sub_twist_in_ = this->create_subscription<geometry_msgs::msg::Twist>(
+      "/twist_in",
+      rclcpp::QoS(10),
+      [this](const geometry_msgs::msg::Twist::SharedPtr msg) { this->on_sub_twist_in(msg); });
+
+    // >>> rosforge:user node-math:init
+    RCLCPP_INFO(this->get_logger(), "Node math_node initialized");
+    // <<< rosforge:user node-math:init
+  }
+
+private:
+  void on_sub_twist_in(const geometry_msgs::msg::Twist::SharedPtr msg) {
+    (void)msg;
+    // >>> rosforge:behavior pt-sub
+    std_msgs::msg::Float64 out_msg{};
+    const double val = std::clamp(((std::abs(static_cast<double>(msg->linear.x)) * 2.0) + static_cast<double>(msg->angular.z)), 0.0, 5.0);
+    out_msg.data = static_cast<decltype(out_msg.data)>(val);
+    pub_speed_out_->publish(out_msg);
+    // <<< rosforge:behavior pt-sub
+    // >>> rosforge:user pt-sub
+    // <<< rosforge:user pt-sub
+  }
+
+  rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr pub_speed_out_;
+  rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr sub_twist_in_;
+
+  // >>> rosforge:user node-math:members
+  // <<< rosforge:user node-math:members
+};
+
+int main(int argc, char ** argv) {
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<MathNode>());
+  rclcpp::shutdown();
+  return 0;
+}

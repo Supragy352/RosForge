@@ -1,0 +1,99 @@
+---
+source: tests/behavior_snapshots.rs
+expression: "render_node_source(&waveform_fixture(PackageLang::Cpp))"
+---
+=== src/beh_waveform_cpp/src/wave_gen.cpp ===
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "rclcpp/rclcpp.hpp"
+#include "std_msgs/msg/float64.hpp"
+#include "std_msgs/msg/int32.hpp"
+
+// >>> rosforge:user node-wf:includes
+// <<< rosforge:user node-wf:includes
+
+class WaveGen : public rclcpp::Node {
+public:
+  WaveGen()
+  : Node("wave_gen") {
+    pub_counter_ = this->create_publisher<std_msgs::msg::Int32>("/counter", rclcpp::QoS(10));
+    pub_sine_ = this->create_publisher<std_msgs::msg::Float64>("/sine", rclcpp::QoS(10));
+    pub_ramp_ = this->create_publisher<std_msgs::msg::Float64>("/ramp", rclcpp::QoS(10));
+
+    timer_counter_tick_ = this->create_wall_timer(
+      std::chrono::milliseconds(200),
+      [this]() { this->on_timer_counter_tick(); });
+    timer_sine_tick_ = this->create_wall_timer(
+      std::chrono::milliseconds(50),
+      [this]() { this->on_timer_sine_tick(); });
+    timer_ramp_tick_ = this->create_wall_timer(
+      std::chrono::milliseconds(100),
+      [this]() { this->on_timer_ramp_tick(); });
+
+    // >>> rosforge:user node-wf:init
+    RCLCPP_INFO(this->get_logger(), "Node wave_gen initialized");
+    // <<< rosforge:user node-wf:init
+  }
+
+private:
+  void on_timer_counter_tick() {
+    // >>> rosforge:behavior t-cnt
+    std_msgs::msg::Int32 msg{};
+    const double val = wf_val_t_cnt_;
+    wf_val_t_cnt_ += 1.0;
+    msg.data = static_cast<decltype(msg.data)>(val);
+    pub_counter_->publish(msg);
+    // <<< rosforge:behavior t-cnt
+    // >>> rosforge:user t-cnt
+    // <<< rosforge:user t-cnt
+  }
+
+  void on_timer_sine_tick() {
+    // >>> rosforge:behavior t-sin
+    std_msgs::msg::Float64 msg{};
+    const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - wf_t0_t_sin_).count();
+    const double val = 2.5 * std::sin(2.0 * 3.14159265358979323846 * 0.5 * elapsed);
+    msg.data = static_cast<decltype(msg.data)>(val);
+    pub_sine_->publish(msg);
+    // <<< rosforge:behavior t-sin
+    // >>> rosforge:user t-sin
+    // <<< rosforge:user t-sin
+  }
+
+  void on_timer_ramp_tick() {
+    // >>> rosforge:behavior t-ramp
+    std_msgs::msg::Float64 msg{};
+    const double val = wf_val_t_ramp_;
+    wf_val_t_ramp_ = (10.0 > 0.0) ? std::fmod(wf_val_t_ramp_ + 0.5, 10.0) : (wf_val_t_ramp_ + 0.5);
+    msg.data = static_cast<decltype(msg.data)>(val);
+    pub_ramp_->publish(msg);
+    // <<< rosforge:behavior t-ramp
+    // >>> rosforge:user t-ramp
+    // <<< rosforge:user t-ramp
+  }
+
+  rclcpp::Publisher<std_msgs::msg::Int32>::SharedPtr pub_counter_;
+  rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr pub_sine_;
+  rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr pub_ramp_;
+  rclcpp::TimerBase::SharedPtr timer_counter_tick_;
+  rclcpp::TimerBase::SharedPtr timer_sine_tick_;
+  rclcpp::TimerBase::SharedPtr timer_ramp_tick_;
+  double wf_val_t_cnt_ = 0.0;
+  std::chrono::steady_clock::time_point wf_t0_t_sin_{std::chrono::steady_clock::now()};
+  double wf_val_t_ramp_ = 0.0;
+
+  // >>> rosforge:user node-wf:members
+  // <<< rosforge:user node-wf:members
+};
+
+int main(int argc, char ** argv) {
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<WaveGen>());
+  rclcpp::shutdown();
+  return 0;
+}

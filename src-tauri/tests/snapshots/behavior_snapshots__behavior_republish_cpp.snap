@@ -1,0 +1,62 @@
+---
+source: tests/behavior_snapshots.rs
+expression: "render_node_source(&republish_fixture(PackageLang::Cpp))"
+---
+=== src/beh_republish_cpp/src/relay_node.cpp ===
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "rclcpp/rclcpp.hpp"
+#include "std_msgs/msg/float64.hpp"
+
+// >>> rosforge:user node-repub:includes
+// <<< rosforge:user node-repub:includes
+
+class RelayNode : public rclcpp::Node {
+public:
+  RelayNode()
+  : Node("relay_node") {
+    pub_throttled_ = this->create_publisher<std_msgs::msg::Float64>("/throttled", rclcpp::QoS(10));
+    sub_raw_ = this->create_subscription<std_msgs::msg::Float64>(
+      "/raw",
+      rclcpp::QoS(10),
+      [this](const std_msgs::msg::Float64::SharedPtr msg) { this->on_sub_raw(msg); });
+
+    // >>> rosforge:user node-repub:init
+    RCLCPP_INFO(this->get_logger(), "Node relay_node initialized");
+    // <<< rosforge:user node-repub:init
+  }
+
+private:
+  void on_sub_raw(const std_msgs::msg::Float64::SharedPtr msg) {
+    (void)msg;
+    // >>> rosforge:behavior pt-sub
+    const auto now = std::chrono::steady_clock::now();
+    if (!has_last_republish_pt_sub_ || std::chrono::duration<double>(now - last_republish_pt_sub_).count() >= (1.0 / 5.0)) {
+      has_last_republish_pt_sub_ = true;
+      last_republish_pt_sub_ = now;
+      pub_throttled_->publish(*msg);
+    }
+    // <<< rosforge:behavior pt-sub
+    // >>> rosforge:user pt-sub
+    // <<< rosforge:user pt-sub
+  }
+
+  rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr pub_throttled_;
+  rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr sub_raw_;
+  bool has_last_republish_pt_sub_ = false;
+  std::chrono::steady_clock::time_point last_republish_pt_sub_{};
+
+  // >>> rosforge:user node-repub:members
+  // <<< rosforge:user node-repub:members
+};
+
+int main(int argc, char ** argv) {
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<RelayNode>());
+  rclcpp::shutdown();
+  return 0;
+}

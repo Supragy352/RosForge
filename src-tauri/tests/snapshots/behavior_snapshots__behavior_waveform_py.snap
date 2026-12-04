@@ -1,0 +1,83 @@
+---
+source: tests/behavior_snapshots.rs
+expression: "render_node_source(&waveform_fixture(PackageLang::Python))"
+---
+=== src/beh_waveform_py/beh_waveform_py/wave_gen.py ===
+import math
+import time
+import rclpy
+from rclpy.node import Node
+from std_msgs.msg import Float64, Int32
+
+# >>> rosforge:user node-wf:imports
+# <<< rosforge:user node-wf:imports
+
+
+class WaveGen(Node):
+    def __init__(self):
+        super().__init__('wave_gen')
+
+        self.pub_counter = self.create_publisher(Int32, '/counter', 10)
+        self.pub_sine = self.create_publisher(Float64, '/sine', 10)
+        self.pub_ramp = self.create_publisher(Float64, '/ramp', 10)
+
+        self.timer_counter_tick = self.create_timer(0.2, self.on_timer_counter_tick)
+        self.timer_sine_tick = self.create_timer(0.05, self.on_timer_sine_tick)
+        self.timer_ramp_tick = self.create_timer(0.1, self.on_timer_ramp_tick)
+
+        self._wf_val_t_cnt = 0.0
+        self._wf_t0_t_sin = time.monotonic()
+        self._wf_val_t_ramp = 0.0
+
+        # >>> rosforge:user node-wf:init
+        self.get_logger().info('Node wave_gen initialized')
+        # <<< rosforge:user node-wf:init
+
+    def on_timer_counter_tick(self):
+        # >>> rosforge:behavior t-cnt
+        msg = Int32()
+        _val = self._wf_val_t_cnt
+        self._wf_val_t_cnt += 1.0
+        msg.data = type(msg.data)(_val)
+        self.pub_counter.publish(msg)
+        # <<< rosforge:behavior t-cnt
+        # >>> rosforge:user t-cnt
+        # <<< rosforge:user t-cnt
+
+    def on_timer_sine_tick(self):
+        # >>> rosforge:behavior t-sin
+        msg = Float64()
+        _t = time.monotonic() - self._wf_t0_t_sin
+        _val = 2.5 * math.sin(2.0 * math.pi * 0.5 * _t)
+        msg.data = type(msg.data)(_val)
+        self.pub_sine.publish(msg)
+        # <<< rosforge:behavior t-sin
+        # >>> rosforge:user t-sin
+        # <<< rosforge:user t-sin
+
+    def on_timer_ramp_tick(self):
+        # >>> rosforge:behavior t-ramp
+        msg = Float64()
+        _val = self._wf_val_t_ramp
+        self._wf_val_t_ramp = (self._wf_val_t_ramp + 0.5) % 10.0 if 10.0 > 0.0 else self._wf_val_t_ramp + 0.5
+        msg.data = type(msg.data)(_val)
+        self.pub_ramp.publish(msg)
+        # <<< rosforge:behavior t-ramp
+        # >>> rosforge:user t-ramp
+        # <<< rosforge:user t-ramp
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = WaveGen()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()

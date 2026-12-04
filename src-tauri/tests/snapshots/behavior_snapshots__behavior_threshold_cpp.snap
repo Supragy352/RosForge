@@ -1,0 +1,58 @@
+---
+source: tests/behavior_snapshots.rs
+expression: "render_node_source(&threshold_fixture(PackageLang::Cpp))"
+---
+=== src/beh_threshold_cpp/src/threshold_node.cpp ===
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "rclcpp/rclcpp.hpp"
+#include "std_msgs/msg/bool.hpp"
+#include "std_msgs/msg/float64.hpp"
+
+// >>> rosforge:user node-thresh:includes
+// <<< rosforge:user node-thresh:includes
+
+class ThresholdNode : public rclcpp::Node {
+public:
+  ThresholdNode()
+  : Node("threshold_node") {
+    pub_overheat_ = this->create_publisher<std_msgs::msg::Bool>("/overheat", rclcpp::QoS(10));
+    sub_temp_ = this->create_subscription<std_msgs::msg::Float64>(
+      "/temp",
+      rclcpp::QoS(10),
+      [this](const std_msgs::msg::Float64::SharedPtr msg) { this->on_sub_temp(msg); });
+
+    // >>> rosforge:user node-thresh:init
+    RCLCPP_INFO(this->get_logger(), "Node threshold_node initialized");
+    // <<< rosforge:user node-thresh:init
+  }
+
+private:
+  void on_sub_temp(const std_msgs::msg::Float64::SharedPtr msg) {
+    (void)msg;
+    // >>> rosforge:behavior pt-sub
+    std_msgs::msg::Bool out_msg{};
+    out_msg.data = (static_cast<double>(msg->data) >= 75.5);
+    pub_overheat_->publish(out_msg);
+    // <<< rosforge:behavior pt-sub
+    // >>> rosforge:user pt-sub
+    // <<< rosforge:user pt-sub
+  }
+
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr pub_overheat_;
+  rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr sub_temp_;
+
+  // >>> rosforge:user node-thresh:members
+  // <<< rosforge:user node-thresh:members
+};
+
+int main(int argc, char ** argv) {
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<ThresholdNode>());
+  rclcpp::shutdown();
+  return 0;
+}
