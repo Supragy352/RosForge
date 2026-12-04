@@ -1,6 +1,10 @@
+use crate::codegen::behaviors::{
+    invalid_field_keys, is_valid_field_path, normalize_input_field, normalize_output_field,
+    parse_field_math_expr,
+};
 use crate::model::{
-    ChannelKind, Diagnostic, DiagnosticSeverity, NodeOwnership, ParamType, ParamValue, PortKind,
-    Project, QosDurability, QosPreset, QosReliability,
+    Behavior, ChannelKind, Diagnostic, DiagnosticSeverity, NodeOwnership, ParamType, ParamValue,
+    PortKind, Project, QosDurability, QosPreset, QosReliability, RosChannel, RosNode,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -201,16 +205,304 @@ pub fn has_errors(diagnostics: &[Diagnostic]) -> bool {
         .any(|d| d.severity == DiagnosticSeverity::Error)
 }
 
+#[derive(Clone, Copy)]
+enum BehaviorHost {
+    Port(PortKind),
+    Timer,
+}
+
+fn validate_behavior(
+    behavior: &Behavior,
+    host: BehaviorHost,
+    target_id: &str,
+    node: &RosNode,
+    host_channel: Option<&RosChannel>,
+    channels_by_id: &HashMap<&str, &RosChannel>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    // Verify template is allowed on this host kind
+    let compatible = matches!(
+        (host, behavior),
+        (
+            BehaviorHost::Port(PortKind::Sub),
+            Behavior::LogMessage { .. }
+                | Behavior::Republish { .. }
+                | Behavior::FieldMath { .. }
+                | Behavior::Threshold { .. }
+        ) | (
+            BehaviorHost::Timer,
+            Behavior::PublishConstant { .. } | Behavior::Waveform { .. }
+        ) | (
+            BehaviorHost::Port(PortKind::SrvServer),
+            Behavior::EchoService { .. }
+        ) | (
+            BehaviorHost::Port(PortKind::ActionServer),
+            Behavior::FakeAction { .. }
+        )
+    );
+
+    if !compatible {
+        diagnostics.push(diag(
+            DiagnosticSeverity::Error,
+            format!(
+                "Behavior template on node '{}' is not compatible with this port/timer kind.",
+                node.name
+            ),
+            Some(target_id.to_string()),
+        ));
+        return;
+    }
+
+    let find_pub_channel = |pub_port_id: &str| -> Option<&RosChannel> {
+        let pub_port = node
+            .ports
+            .iter()
+            .find(|p| p.id == pub_port_id && p.kind == PortKind::Pub)?;
+        channels_by_id.get(pub_port.channel_id.as_str()).copied()
+    };
+
+    match behavior {
+        Behavior::LogMessage { fields, .. } => {
+            for f in fields {
+                if !is_valid_field_path(normalize_input_field(f)) {
+                    diagnostics.push(diag(
+                        DiagnosticSeverity::Error,
+                        format!(
+                            "Log message behavior on node '{}' has invalid field path '{}'.",
+                            node.name, f
+                        ),
+                        Some(target_id.to_string()),
+                    ));
+                }
+            }
+        }
+        Behavior::Republish {
+            target_port_id,
+            throttle_hz,
+        } => {
+            match find_pub_channel(target_port_id) {
+                None => diagnostics.push(diag(
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "Republish behavior on node '{}' must target a publisher port on the same node.",
+                        node.name
+                    ),
+                    Some(target_id.to_string()),
+                )),
+                Some(pub_ch) => {
+                    if let Some(sub_ch) = host_channel {
+                        if pub_ch.interface_type != sub_ch.interface_type {
+                            diagnostics.push(diag(
+                                DiagnosticSeverity::Error,
+                                format!(
+                                    "Republish behavior on node '{}' requires matching message types (sub '{}' vs pub '{}').",
+                                    node.name, sub_ch.interface_type, pub_ch.interface_type
+                                ),
+                                Some(target_id.to_string()),
+                            ));
+                        }
+                    }
+                }
+            }
+            if let Some(hz) = throttle_hz {
+                if !hz.is_finite() || *hz <= 0.0 {
+                    diagnostics.push(diag(
+                        DiagnosticSeverity::Error,
+                        format!(
+                            "Republish throttle_hz on node '{}' must be a finite number > 0.",
+                            node.name
+                        ),
+                        Some(target_id.to_string()),
+                    ));
+                }
+            }
+        }
+        Behavior::PublishConstant {
+            target_port_id,
+            fields,
+        } => {
+            if find_pub_channel(target_port_id).is_none() {
+                diagnostics.push(diag(
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "Publish constant behavior on node '{}' must target a publisher port on the same node.",
+                        node.name
+                    ),
+                    Some(target_id.to_string()),
+                ));
+            }
+            for bad in invalid_field_keys(fields) {
+                diagnostics.push(diag(
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "Publish constant behavior on node '{}' has invalid field path '{}'.",
+                        node.name, bad
+                    ),
+                    Some(target_id.to_string()),
+                ));
+            }
+        }
+        Behavior::Waveform {
+            target_port_id,
+            field,
+            amplitude,
+            frequency_hz,
+            step,
+            ..
+        } => {
+            if find_pub_channel(target_port_id).is_none() {
+                diagnostics.push(diag(
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "Waveform behavior on node '{}' must target a publisher port on the same node.",
+                        node.name
+                    ),
+                    Some(target_id.to_string()),
+                ));
+            }
+            if !is_valid_field_path(normalize_output_field(field)) {
+                diagnostics.push(diag(
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "Waveform behavior on node '{}' has invalid target field '{}'.",
+                        node.name, field
+                    ),
+                    Some(target_id.to_string()),
+                ));
+            }
+            if !amplitude.is_finite() || !frequency_hz.is_finite() || !step.is_finite() {
+                diagnostics.push(diag(
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "Waveform behavior on node '{}' has non-finite numeric parameters.",
+                        node.name
+                    ),
+                    Some(target_id.to_string()),
+                ));
+            }
+        }
+        Behavior::FieldMath {
+            target_port_id,
+            output_field,
+            expression,
+        } => {
+            if find_pub_channel(target_port_id).is_none() {
+                diagnostics.push(diag(
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "Field math behavior on node '{}' must target a publisher port on the same node.",
+                        node.name
+                    ),
+                    Some(target_id.to_string()),
+                ));
+            }
+            if !is_valid_field_path(normalize_output_field(output_field)) {
+                diagnostics.push(diag(
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "Field math behavior on node '{}' has invalid output field '{}'.",
+                        node.name, output_field
+                    ),
+                    Some(target_id.to_string()),
+                ));
+            }
+            if let Err(err) = parse_field_math_expr(expression) {
+                diagnostics.push(diag(
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "Field math expression on node '{}' is invalid: {err}",
+                        node.name
+                    ),
+                    Some(target_id.to_string()),
+                ));
+            }
+        }
+        Behavior::Threshold {
+            target_port_id,
+            input_field,
+            value,
+            ..
+        } => {
+            match find_pub_channel(target_port_id) {
+                None => diagnostics.push(diag(
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "Threshold behavior on node '{}' must target a publisher port on the same node.",
+                        node.name
+                    ),
+                    Some(target_id.to_string()),
+                )),
+                Some(pub_ch) => {
+                    if pub_ch.interface_type != "std_msgs/msg/Bool" {
+                        diagnostics.push(diag(
+                            DiagnosticSeverity::Warning,
+                            format!(
+                                "Threshold behavior on node '{}' targets '{}' (expected 'std_msgs/msg/Bool').",
+                                node.name, pub_ch.interface_type
+                            ),
+                            Some(target_id.to_string()),
+                        ));
+                    }
+                }
+            }
+            if !is_valid_field_path(normalize_input_field(input_field)) {
+                diagnostics.push(diag(
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "Threshold behavior on node '{}' has invalid input field '{}'.",
+                        node.name, input_field
+                    ),
+                    Some(target_id.to_string()),
+                ));
+            }
+            if !value.is_finite() {
+                diagnostics.push(diag(
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "Threshold value on node '{}' must be finite.",
+                        node.name
+                    ),
+                    Some(target_id.to_string()),
+                ));
+            }
+        }
+        Behavior::EchoService { fields } => {
+            for bad in invalid_field_keys(fields) {
+                diagnostics.push(diag(
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "Echo service behavior on node '{}' has invalid response field path '{}'.",
+                        node.name, bad
+                    ),
+                    Some(target_id.to_string()),
+                ));
+            }
+        }
+        Behavior::FakeAction { steps, .. } => {
+            if *steps == 0 {
+                diagnostics.push(diag(
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "Fake action behavior on node '{}' must have steps >= 1.",
+                        node.name
+                    ),
+                    Some(target_id.to_string()),
+                ));
+            }
+        }
+    }
+}
+
 /// Validates the entire project model, returning all errors (F1.19) and warnings (F1.20).
 pub fn validate_project(project: &Project) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
 
     // 1. Channels validation
-    let mut channels_by_id: HashMap<&str, (ChannelKind, &str)> = HashMap::new();
+    let mut channels_by_id: HashMap<&str, &RosChannel> = HashMap::new();
     let mut seen_channels: HashSet<(u8, &str)> = HashSet::new();
 
     for ch in &project.channels {
-        channels_by_id.insert(ch.id.as_str(), (ch.kind, ch.name.as_str()));
+        channels_by_id.insert(ch.id.as_str(), ch);
 
         if !is_valid_ros_channel_name(&ch.name) {
             diagnostics.push(diag(
@@ -361,7 +653,7 @@ pub fn validate_project(project: &Project) -> Vec<Diagnostic> {
 
             // Ports
             for port in &node.ports {
-                match channels_by_id.get(port.channel_id.as_str()) {
+                match channels_by_id.get(port.channel_id.as_str()).copied() {
                     None => {
                         diagnostics.push(diag(
                             DiagnosticSeverity::Error,
@@ -372,13 +664,13 @@ pub fn validate_project(project: &Project) -> Vec<Diagnostic> {
                             Some(port.id.clone()),
                         ));
                     }
-                    Some(&(ch_kind, ch_name)) => {
-                        if !port_matches_channel(port.kind, ch_kind) {
+                    Some(ch) => {
+                        if !port_matches_channel(port.kind, ch.kind) {
                             diagnostics.push(diag(
                                 DiagnosticSeverity::Error,
                                 format!(
                                     "Port on node '{}' has incompatible kind for channel '{}'.",
-                                    node.name, ch_name
+                                    node.name, ch.name
                                 ),
                                 Some(port.id.clone()),
                             ));
@@ -392,6 +684,17 @@ pub fn validate_project(project: &Project) -> Vec<Diagnostic> {
                                     kind: port.kind,
                                     qos: &port.qos,
                                 });
+                        }
+                        if let Some(ref behavior) = port.behavior {
+                            validate_behavior(
+                                behavior,
+                                BehaviorHost::Port(port.kind),
+                                &port.id,
+                                node,
+                                Some(ch),
+                                &channels_by_id,
+                                &mut diagnostics,
+                            );
                         }
                     }
                 }
@@ -465,7 +768,17 @@ pub fn validate_project(project: &Project) -> Vec<Diagnostic> {
                         Some(timer.id.clone()),
                     ));
                 }
-                if node.ownership == NodeOwnership::Generated && timer.behavior.is_none() {
+                if let Some(ref behavior) = timer.behavior {
+                    validate_behavior(
+                        behavior,
+                        BehaviorHost::Timer,
+                        &timer.id,
+                        node,
+                        None,
+                        &channels_by_id,
+                        &mut diagnostics,
+                    );
+                } else if node.ownership == NodeOwnership::Generated {
                     diagnostics.push(diag(
                         DiagnosticSeverity::Warning,
                         format!(
@@ -750,5 +1063,110 @@ mod tests {
         assert!(diags
             .iter()
             .any(|d| d.severity == DiagnosticSeverity::Warning && d.message.contains("QoS mismatch")));
+    }
+
+    #[test]
+    fn validates_m3_behaviors_on_ports_and_timers() {
+        use crate::model::{Timer, WaveformMode};
+
+        let mut project = Project::new("beh_test", "/tmp/beh_test");
+        project.channels.push(RosChannel {
+            id: "ch-in".into(),
+            kind: ChannelKind::Topic,
+            name: "/in".into(),
+            interface_type: "std_msgs/msg/Float64".into(),
+        });
+        project.channels.push(RosChannel {
+            id: "ch-out".into(),
+            kind: ChannelKind::Topic,
+            name: "/out".into(),
+            interface_type: "std_msgs/msg/String".into(),
+        });
+        project.packages.push(Package {
+            id: "p1".into(),
+            name: "beh_pkg".into(),
+            lang: PackageLang::Python,
+            version: "0.1.0".into(),
+            description: String::new(),
+            maintainer: Maintainer {
+                name: "A".into(),
+                email: "a@b.com".into(),
+            },
+            license: "Apache-2.0".into(),
+            nodes: vec![RosNode {
+                id: "n1".into(),
+                name: "proc".into(),
+                executable: "proc".into(),
+                class_name: "ProcNode".into(),
+                namespace: String::new(),
+                ownership: NodeOwnership::Generated,
+                ports: vec![
+                    Port {
+                        id: "pt-pub".into(),
+                        kind: PortKind::Pub,
+                        channel_id: "ch-out".into(),
+                        qos: QosPreset::Default,
+                        behavior: None,
+                        origin: ItemOrigin::Ui,
+                        code_location: None,
+                    },
+                    Port {
+                        id: "pt-sub-bad-expr".into(),
+                        kind: PortKind::Sub,
+                        channel_id: "ch-in".into(),
+                        qos: QosPreset::Default,
+                        behavior: Some(Behavior::FieldMath {
+                            target_port_id: "pt-pub".into(),
+                            output_field: "data".into(),
+                            expression: "evil(data)".into(),
+                        }),
+                        origin: ItemOrigin::Ui,
+                        code_location: None,
+                    },
+                    Port {
+                        id: "pt-sub-repub-mismatch".into(),
+                        kind: PortKind::Sub,
+                        channel_id: "ch-in".into(),
+                        qos: QosPreset::Default,
+                        behavior: Some(Behavior::Republish {
+                            target_port_id: "pt-pub".into(),
+                            throttle_hz: Some(-1.0),
+                        }),
+                        origin: ItemOrigin::Ui,
+                        code_location: None,
+                    },
+                ],
+                params: Vec::new(),
+                timers: vec![Timer {
+                    id: "t1".into(),
+                    name: "tick".into(),
+                    period_ms: 100,
+                    behavior: Some(Behavior::Waveform {
+                        target_port_id: "pt-pub".into(),
+                        field: "data".into(),
+                        mode: WaveformMode::Counter,
+                        amplitude: 1.0,
+                        frequency_hz: 1.0,
+                        step: 1.0,
+                    }),
+                    origin: ItemOrigin::Ui,
+                }],
+                source_file: None,
+            }],
+            launch_files: Vec::new(),
+            extra_deps: Vec::new(),
+        });
+
+        let diags = validate_project(&project);
+        assert!(diags.iter().any(|d| d.severity == DiagnosticSeverity::Error
+            && d.message.contains("Unsupported function 'evil'")));
+        assert!(diags.iter().any(|d| d.severity == DiagnosticSeverity::Error
+            && d.message.contains("requires matching message types")));
+        assert!(diags.iter().any(|d| d.severity == DiagnosticSeverity::Error
+            && d.message.contains("throttle_hz")));
+        // Timer with behavior should NOT emit the "no behavior configured" warning
+        assert!(!diags
+            .iter()
+            .any(|d| d.message.contains("has no behavior configured")));
     }
 }

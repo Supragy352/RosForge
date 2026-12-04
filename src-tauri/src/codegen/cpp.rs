@@ -1,3 +1,7 @@
+use crate::codegen::behaviors::{
+    behavior_end_marker, behavior_start_marker, collect_cpp_behavior_needs, emit_cpp_behavior_body,
+    CppBehaviorNeeds, PubTargetInfo, CPP_FAKE_ACTION_HELPER,
+};
 use crate::codegen::launch::render_package_launch_files;
 use crate::codegen::python::GeneratedUnit;
 use crate::codegen::regions::{end_marker, start_marker, CommentStyle};
@@ -5,7 +9,7 @@ use crate::codegen::types::{
     cpp_param_type_and_literal, cpp_qos_expr, derive_cmake_build_dependencies, derive_dependencies,
     escape_cpp, escape_xml, sanitize_symbol_name, InterfaceParts,
 };
-use crate::model::{NodeOwnership, Package, PortKind, QosPreset, RosChannel, RosNode};
+use crate::model::{Behavior, NodeOwnership, Package, PortKind, QosPreset, RosChannel, RosNode};
 use minijinja::{context, Environment};
 use std::collections::{BTreeSet, HashMap};
 
@@ -199,11 +203,14 @@ fn render_cpp_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> Str
         id: &'a str,
         kind: PortKind,
         channel_name: &'a str,
+        interface_type: &'a str,
         cpp_type: String,
         symbol: String,
         qos: &'a QosPreset,
+        behavior: Option<&'a Behavior>,
     }
 
+    let mut behavior_needs = CppBehaviorNeeds::default();
     let mut resolved_ports = Vec::new();
     for port in &node.ports {
         let Some(ch) = channels.get(port.channel_id.as_str()) else {
@@ -212,6 +219,10 @@ fn render_cpp_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> Str
         let Some(parts) = InterfaceParts::parse(&ch.interface_type) else {
             continue;
         };
+
+        if let Some(ref b) = port.behavior {
+            collect_cpp_behavior_needs(&port.id, b, &mut behavior_needs);
+        }
 
         interface_headers.insert(parts.cpp_header());
         match port.kind {
@@ -246,19 +257,54 @@ fn render_cpp_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> Str
             id: port.id.as_str(),
             kind: port.kind,
             channel_name: ch.name.as_str(),
+            interface_type: ch.interface_type.as_str(),
             cpp_type: parts.cpp_type(),
             symbol,
             qos: &port.qos,
+            behavior: port.behavior.as_ref(),
         });
     }
 
+    for timer in &node.timers {
+        if let Some(ref b) = timer.behavior {
+            collect_cpp_behavior_needs(&timer.id, b, &mut behavior_needs);
+        }
+    }
+
+    let pub_targets: HashMap<&str, PubTargetInfo<'_>> = resolved_ports
+        .iter()
+        .filter(|rp| rp.kind == PortKind::Pub)
+        .map(|rp| {
+            (
+                rp.id,
+                PubTargetInfo {
+                    symbol: rp.symbol.as_str(),
+                    py_type_name: "",
+                    cpp_type_name: rp.cpp_type.as_str(),
+                },
+            )
+        })
+        .collect();
+
     // Standard includes
+    if behavior_needs.needs_algorithm {
+        out.push_str("#include <algorithm>\n");
+    }
     out.push_str("#include <chrono>\n");
+    if behavior_needs.needs_cmath {
+        out.push_str("#include <cmath>\n");
+    }
     out.push_str("#include <cstdint>\n");
     out.push_str("#include <memory>\n");
+    if behavior_needs.needs_sstream {
+        out.push_str("#include <sstream>\n");
+    }
     out.push_str("#include <string>\n");
     if has_action_server {
         out.push_str("#include <thread>\n");
+    }
+    if behavior_needs.needs_type_traits {
+        out.push_str("#include <type_traits>\n");
     }
     out.push_str("#include <vector>\n\n");
     out.push_str("#include \"rclcpp/rclcpp.hpp\"\n");
@@ -274,6 +320,11 @@ fn render_cpp_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> Str
     out.push('\n');
     out.push_str(&end_marker(style, &format!("{}:includes", node.id)));
     out.push_str("\n\n");
+
+    if behavior_needs.needs_fake_action_helper {
+        out.push_str(CPP_FAKE_ACTION_HELPER);
+        out.push('\n');
+    }
 
     // Class declaration
     out.push_str(&format!(
@@ -393,6 +444,19 @@ fn render_cpp_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> Str
     ));
     out.push_str("  }\n\nprivate:\n");
 
+    let resolve_target = |behavior: &Behavior| -> Option<PubTargetInfo<'_>> {
+        match behavior {
+            Behavior::Republish { target_port_id, .. }
+            | Behavior::PublishConstant { target_port_id, .. }
+            | Behavior::Waveform { target_port_id, .. }
+            | Behavior::FieldMath { target_port_id, .. }
+            | Behavior::Threshold { target_port_id, .. } => {
+                pub_targets.get(target_port_id.as_str()).copied()
+            }
+            _ => None,
+        }
+    };
+
     // Callback methods
     for rp in &resolved_ports {
         match rp.kind {
@@ -402,12 +466,31 @@ fn render_cpp_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> Str
                     rp.symbol, rp.cpp_type
                 ));
                 out.push_str("    (void)msg;\n");
-                out.push_str(&format!("    {}\n", start_marker(style, rp.id)));
-                out.push_str(&format!(
-                    "    RCLCPP_INFO(this->get_logger(), \"TODO: handle {}\");\n",
-                    escape_cpp(rp.channel_name)
-                ));
-                out.push_str(&format!("    {}\n", end_marker(style, rp.id)));
+                if let Some(behavior) = rp.behavior {
+                    let body = emit_cpp_behavior_body(
+                        rp.id,
+                        behavior,
+                        Some(rp.channel_name),
+                        Some(rp.interface_type),
+                        Some(&rp.cpp_type),
+                        resolve_target(behavior),
+                    );
+                    out.push_str(&format!("    {}\n", behavior_start_marker(style, rp.id)));
+                    for line in &body {
+                        out.push_str(line);
+                        out.push('\n');
+                    }
+                    out.push_str(&format!("    {}\n", behavior_end_marker(style, rp.id)));
+                    out.push_str(&format!("    {}\n", start_marker(style, rp.id)));
+                    out.push_str(&format!("    {}\n", end_marker(style, rp.id)));
+                } else {
+                    out.push_str(&format!("    {}\n", start_marker(style, rp.id)));
+                    out.push_str(&format!(
+                        "    RCLCPP_INFO(this->get_logger(), \"TODO: handle {}\");\n",
+                        escape_cpp(rp.channel_name)
+                    ));
+                    out.push_str(&format!("    {}\n", end_marker(style, rp.id)));
+                }
                 out.push_str("  }\n\n");
             }
             PortKind::SrvServer => {
@@ -417,12 +500,31 @@ fn render_cpp_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> Str
                 ));
                 out.push_str("    (void)request;\n");
                 out.push_str("    (void)response;\n");
-                out.push_str(&format!("    {}\n", start_marker(style, rp.id)));
-                out.push_str(&format!(
-                    "    RCLCPP_INFO(this->get_logger(), \"TODO: handle service {}\");\n",
-                    escape_cpp(rp.channel_name)
-                ));
-                out.push_str(&format!("    {}\n", end_marker(style, rp.id)));
+                if let Some(behavior) = rp.behavior {
+                    let body = emit_cpp_behavior_body(
+                        rp.id,
+                        behavior,
+                        Some(rp.channel_name),
+                        Some(rp.interface_type),
+                        Some(&rp.cpp_type),
+                        None,
+                    );
+                    out.push_str(&format!("    {}\n", behavior_start_marker(style, rp.id)));
+                    for line in &body {
+                        out.push_str(line);
+                        out.push('\n');
+                    }
+                    out.push_str(&format!("    {}\n", behavior_end_marker(style, rp.id)));
+                    out.push_str(&format!("    {}\n", start_marker(style, rp.id)));
+                    out.push_str(&format!("    {}\n", end_marker(style, rp.id)));
+                } else {
+                    out.push_str(&format!("    {}\n", start_marker(style, rp.id)));
+                    out.push_str(&format!(
+                        "    RCLCPP_INFO(this->get_logger(), \"TODO: handle service {}\");\n",
+                        escape_cpp(rp.channel_name)
+                    ));
+                    out.push_str(&format!("    {}\n", end_marker(style, rp.id)));
+                }
                 out.push_str("  }\n\n");
             }
             PortKind::ActionServer => {
@@ -475,13 +577,32 @@ fn render_cpp_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> Str
                     "    auto result = std::make_shared<{}::Result>();\n",
                     rp.cpp_type
                 ));
-                out.push_str(&format!("    {}\n", start_marker(style, rp.id)));
-                out.push_str(&format!(
-                    "    RCLCPP_INFO(this->get_logger(), \"TODO: execute action {}\");\n",
-                    escape_cpp(rp.channel_name)
-                ));
-                out.push_str("    goal_handle->succeed(result);\n");
-                out.push_str(&format!("    {}\n", end_marker(style, rp.id)));
+                if let Some(behavior) = rp.behavior {
+                    let body = emit_cpp_behavior_body(
+                        rp.id,
+                        behavior,
+                        Some(rp.channel_name),
+                        Some(rp.interface_type),
+                        Some(&rp.cpp_type),
+                        None,
+                    );
+                    out.push_str(&format!("    {}\n", behavior_start_marker(style, rp.id)));
+                    for line in &body {
+                        out.push_str(line);
+                        out.push('\n');
+                    }
+                    out.push_str(&format!("    {}\n", behavior_end_marker(style, rp.id)));
+                    out.push_str(&format!("    {}\n", start_marker(style, rp.id)));
+                    out.push_str(&format!("    {}\n", end_marker(style, rp.id)));
+                } else {
+                    out.push_str(&format!("    {}\n", start_marker(style, rp.id)));
+                    out.push_str(&format!(
+                        "    RCLCPP_INFO(this->get_logger(), \"TODO: execute action {}\");\n",
+                        escape_cpp(rp.channel_name)
+                    ));
+                    out.push_str("    goal_handle->succeed(result);\n");
+                    out.push_str(&format!("    {}\n", end_marker(style, rp.id)));
+                }
                 out.push_str("  }\n\n");
             }
             PortKind::Pub | PortKind::SrvClient | PortKind::ActionClient => {}
@@ -490,12 +611,37 @@ fn render_cpp_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> Str
 
     for timer in &node.timers {
         out.push_str(&format!("  void on_timer_{}() {{\n", timer.name));
-        out.push_str(&format!("    {}\n", start_marker(style, &timer.id)));
-        out.push_str(&format!(
-            "    RCLCPP_INFO(this->get_logger(), \"TODO: timer {} tick\");\n",
-            escape_cpp(&timer.name)
-        ));
-        out.push_str(&format!("    {}\n", end_marker(style, &timer.id)));
+        if let Some(ref behavior) = timer.behavior {
+            let body = emit_cpp_behavior_body(
+                &timer.id,
+                behavior,
+                None,
+                None,
+                None,
+                resolve_target(behavior),
+            );
+            out.push_str(&format!(
+                "    {}\n",
+                behavior_start_marker(style, &timer.id)
+            ));
+            for line in &body {
+                out.push_str(line);
+                out.push('\n');
+            }
+            out.push_str(&format!(
+                "    {}\n",
+                behavior_end_marker(style, &timer.id)
+            ));
+            out.push_str(&format!("    {}\n", start_marker(style, &timer.id)));
+            out.push_str(&format!("    {}\n", end_marker(style, &timer.id)));
+        } else {
+            out.push_str(&format!("    {}\n", start_marker(style, &timer.id)));
+            out.push_str(&format!(
+                "    RCLCPP_INFO(this->get_logger(), \"TODO: timer {} tick\");\n",
+                escape_cpp(&timer.name)
+            ));
+            out.push_str(&format!("    {}\n", end_marker(style, &timer.id)));
+        }
         out.push_str("  }\n\n");
     }
 
@@ -529,6 +675,11 @@ fn render_cpp_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> Str
             "  rclcpp::TimerBase::SharedPtr timer_{}_;\n",
             timer.name
         ));
+    }
+
+    for decl in &behavior_needs.member_decls {
+        out.push_str(decl);
+        out.push('\n');
     }
 
     out.push('\n');

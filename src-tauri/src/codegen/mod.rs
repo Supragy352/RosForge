@@ -1,3 +1,4 @@
+pub mod behaviors;
 pub mod cpp;
 pub mod launch;
 pub mod python;

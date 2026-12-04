@@ -1,10 +1,14 @@
+use crate::codegen::behaviors::{
+    behavior_end_marker, behavior_start_marker, collect_python_behavior_needs,
+    emit_python_behavior_body, PubTargetInfo, PythonBehaviorNeeds,
+};
 use crate::codegen::launch::render_package_launch_files;
 use crate::codegen::regions::{end_marker, start_marker, CommentStyle};
 use crate::codegen::types::{
     derive_dependencies, escape_py_single, escape_xml, python_param_literal, python_qos_expr,
     sanitize_symbol_name, InterfaceParts,
 };
-use crate::model::{NodeOwnership, Package, PortKind, QosPreset, RosChannel, RosNode};
+use crate::model::{Behavior, NodeOwnership, Package, PortKind, QosPreset, RosChannel, RosNode};
 use minijinja::{context, Environment};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -247,11 +251,14 @@ fn render_python_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> 
         id: &'a str,
         kind: PortKind,
         channel_name: &'a str,
+        interface_type: &'a str,
         type_name: String,
         symbol: String,
         qos: &'a QosPreset,
+        behavior: Option<&'a Behavior>,
     }
 
+    let mut behavior_needs = PythonBehaviorNeeds::default();
     let mut resolved_ports = Vec::new();
     for port in &node.ports {
         let Some(ch) = channels.get(port.channel_id.as_str()) else {
@@ -260,6 +267,10 @@ fn render_python_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> 
         let Some(parts) = InterfaceParts::parse(&ch.interface_type) else {
             continue;
         };
+
+        if let Some(ref b) = port.behavior {
+            collect_python_behavior_needs(&port.id, b, &mut behavior_needs);
+        }
 
         type_imports
             .entry(parts.python_module())
@@ -311,13 +322,42 @@ fn render_python_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> 
             id: port.id.as_str(),
             kind: port.kind,
             channel_name: ch.name.as_str(),
+            interface_type: ch.interface_type.as_str(),
             type_name: parts.type_name,
             symbol,
             qos: &port.qos,
+            behavior: port.behavior.as_ref(),
         });
     }
 
+    for timer in &node.timers {
+        if let Some(ref b) = timer.behavior {
+            collect_python_behavior_needs(&timer.id, b, &mut behavior_needs);
+        }
+    }
+
+    let pub_targets: HashMap<&str, PubTargetInfo<'_>> = resolved_ports
+        .iter()
+        .filter(|rp| rp.kind == PortKind::Pub)
+        .map(|rp| {
+            (
+                rp.id,
+                PubTargetInfo {
+                    symbol: rp.symbol.as_str(),
+                    py_type_name: rp.type_name.as_str(),
+                    cpp_type_name: "",
+                },
+            )
+        })
+        .collect();
+
     // Standard imports
+    if behavior_needs.needs_math {
+        out.push_str("import math\n");
+    }
+    if behavior_needs.needs_time {
+        out.push_str("import time\n");
+    }
     out.push_str("import rclpy\n");
     out.push_str("from rclpy.node import Node\n");
 
@@ -446,6 +486,15 @@ fn render_python_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> 
         }
     }
 
+    // Behavior state initializers (M3)
+    if !behavior_needs.init_lines.is_empty() {
+        out.push('\n');
+        for line in &behavior_needs.init_lines {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+
     // Init user region
     out.push('\n');
     out.push_str(&format!(
@@ -461,29 +510,86 @@ fn render_python_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> 
         end_marker(style, &format!("{}:init", node.id))
     ));
 
+    let resolve_target = |behavior: &Behavior| -> Option<PubTargetInfo<'_>> {
+        match behavior {
+            Behavior::Republish { target_port_id, .. }
+            | Behavior::PublishConstant { target_port_id, .. }
+            | Behavior::Waveform { target_port_id, .. }
+            | Behavior::FieldMath { target_port_id, .. }
+            | Behavior::Threshold { target_port_id, .. } => {
+                pub_targets.get(target_port_id.as_str()).copied()
+            }
+            _ => None,
+        }
+    };
+
     // Callbacks for ports
     for rp in &resolved_ports {
         match rp.kind {
             PortKind::Sub => {
                 out.push_str(&format!("\n    def on_{}(self, msg):\n", rp.symbol));
-                out.push_str(&format!("        {}\n", start_marker(style, rp.id)));
-                out.push_str(&format!(
-                    "        self.get_logger().info(f'TODO: handle {} -> {{msg}}')\n",
-                    escape_py_single(rp.channel_name)
-                ));
-                out.push_str(&format!("        {}\n", end_marker(style, rp.id)));
+                if let Some(behavior) = rp.behavior {
+                    let body = emit_python_behavior_body(
+                        rp.id,
+                        behavior,
+                        Some(rp.channel_name),
+                        Some(rp.interface_type),
+                        resolve_target(behavior),
+                    );
+                    out.push_str(&format!("        {}\n", behavior_start_marker(style, rp.id)));
+                    if body.is_empty() {
+                        out.push_str("        pass\n");
+                    } else {
+                        for line in &body {
+                            out.push_str(line);
+                            out.push('\n');
+                        }
+                    }
+                    out.push_str(&format!("        {}\n", behavior_end_marker(style, rp.id)));
+                    out.push_str(&format!("        {}\n", start_marker(style, rp.id)));
+                    out.push_str(&format!("        {}\n", end_marker(style, rp.id)));
+                } else {
+                    out.push_str(&format!("        {}\n", start_marker(style, rp.id)));
+                    out.push_str(&format!(
+                        "        self.get_logger().info(f'TODO: handle {} -> {{msg}}')\n",
+                        escape_py_single(rp.channel_name)
+                    ));
+                    out.push_str(&format!("        {}\n", end_marker(style, rp.id)));
+                }
             }
             PortKind::SrvServer => {
                 out.push_str(&format!(
                     "\n    def on_{}(self, request, response):\n",
                     rp.symbol
                 ));
-                out.push_str(&format!("        {}\n", start_marker(style, rp.id)));
-                out.push_str(&format!(
-                    "        self.get_logger().info(f'TODO: handle service {} -> {{request}}')\n",
-                    escape_py_single(rp.channel_name)
-                ));
-                out.push_str(&format!("        {}\n", end_marker(style, rp.id)));
+                if let Some(behavior) = rp.behavior {
+                    let body = emit_python_behavior_body(
+                        rp.id,
+                        behavior,
+                        Some(rp.channel_name),
+                        Some(rp.interface_type),
+                        None,
+                    );
+                    out.push_str(&format!("        {}\n", behavior_start_marker(style, rp.id)));
+                    if body.is_empty() {
+                        out.push_str("        pass\n");
+                    } else {
+                        for line in &body {
+                            out.push_str(line);
+                            out.push('\n');
+                        }
+                    }
+                    out.push_str(&format!("        {}\n", behavior_end_marker(style, rp.id)));
+                    out.push_str(&format!("        {}\n", start_marker(style, rp.id)));
+                    out.push_str(&format!("        {}\n", end_marker(style, rp.id)));
+                } else {
+                    out.push_str(&format!("        {}\n", start_marker(style, rp.id)));
+                    out.push_str(&format!(
+                        "        self.get_logger().info(f'TODO: handle service {} -> {{request}}')\n",
+                        escape_py_single(rp.channel_name)
+                    ));
+                    out.push_str(&format!("        {}\n", end_marker(style, rp.id)));
+                }
                 out.push_str("        return response\n");
             }
             PortKind::ActionServer => {
@@ -528,13 +634,35 @@ fn render_python_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> 
                     rp.symbol
                 ));
                 out.push_str(&format!("        result = {}.Result()\n", rp.type_name));
-                out.push_str(&format!("        {}\n", start_marker(style, rp.id)));
-                out.push_str(&format!(
-                    "        self.get_logger().info('TODO: execute action {}')\n",
-                    escape_py_single(rp.channel_name)
-                ));
-                out.push_str("        goal_handle.succeed()\n");
-                out.push_str(&format!("        {}\n", end_marker(style, rp.id)));
+                if let Some(behavior) = rp.behavior {
+                    let body = emit_python_behavior_body(
+                        rp.id,
+                        behavior,
+                        Some(rp.channel_name),
+                        Some(rp.interface_type),
+                        None,
+                    );
+                    out.push_str(&format!("        {}\n", behavior_start_marker(style, rp.id)));
+                    if body.is_empty() {
+                        out.push_str("        pass\n");
+                    } else {
+                        for line in &body {
+                            out.push_str(line);
+                            out.push('\n');
+                        }
+                    }
+                    out.push_str(&format!("        {}\n", behavior_end_marker(style, rp.id)));
+                    out.push_str(&format!("        {}\n", start_marker(style, rp.id)));
+                    out.push_str(&format!("        {}\n", end_marker(style, rp.id)));
+                } else {
+                    out.push_str(&format!("        {}\n", start_marker(style, rp.id)));
+                    out.push_str(&format!(
+                        "        self.get_logger().info('TODO: execute action {}')\n",
+                        escape_py_single(rp.channel_name)
+                    ));
+                    out.push_str("        goal_handle.succeed()\n");
+                    out.push_str(&format!("        {}\n", end_marker(style, rp.id)));
+                }
                 out.push_str("        return result\n");
             }
             PortKind::Pub | PortKind::SrvClient | PortKind::ActionClient => {}
@@ -544,12 +672,36 @@ fn render_python_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> 
     // Callbacks for timers
     for timer in &node.timers {
         out.push_str(&format!("\n    def on_timer_{}(self):\n", timer.name));
-        out.push_str(&format!("        {}\n", start_marker(style, &timer.id)));
-        out.push_str(&format!(
-            "        self.get_logger().info('TODO: timer {} tick')\n",
-            escape_py_single(&timer.name)
-        ));
-        out.push_str(&format!("        {}\n", end_marker(style, &timer.id)));
+        if let Some(ref behavior) = timer.behavior {
+            let body = emit_python_behavior_body(
+                &timer.id,
+                behavior,
+                None,
+                None,
+                resolve_target(behavior),
+            );
+            out.push_str(&format!(
+                "        {}\n",
+                behavior_start_marker(style, &timer.id)
+            ));
+            for line in &body {
+                out.push_str(line);
+                out.push('\n');
+            }
+            out.push_str(&format!(
+                "        {}\n",
+                behavior_end_marker(style, &timer.id)
+            ));
+            out.push_str(&format!("        {}\n", start_marker(style, &timer.id)));
+            out.push_str(&format!("        {}\n", end_marker(style, &timer.id)));
+        } else {
+            out.push_str(&format!("        {}\n", start_marker(style, &timer.id)));
+            out.push_str(&format!(
+                "        self.get_logger().info('TODO: timer {} tick')\n",
+                escape_py_single(&timer.name)
+            ));
+            out.push_str(&format!("        {}\n", end_marker(style, &timer.id)));
+        }
     }
 
     // Main entrypoint
