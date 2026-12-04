@@ -328,6 +328,8 @@ export type Settings = {
 	buildBeforeRun?: boolean,
 	theme?: ThemeMode,
 	recentWorkspaces?: string[],
+	/**  WSL distro used when RosForge runs natively on a Windows host (ignored on Linux). */
+	wslDistro?: string | null,
 };
 
 export type ThemeMode = "dark" | "light";

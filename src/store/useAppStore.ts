@@ -17,6 +17,7 @@ export interface ResolvedSettings {
   buildBeforeRun: boolean;
   theme: ThemeMode;
   recentWorkspaces: string[];
+  wslDistro: string | null;
 }
 
 export const DEFAULT_SETTINGS: ResolvedSettings = {
@@ -29,6 +30,7 @@ export const DEFAULT_SETTINGS: ResolvedSettings = {
   buildBeforeRun: true,
   theme: "dark",
   recentWorkspaces: [],
+  wslDistro: null,
 };
 
 export function resolveSettings(raw?: Settings | null): ResolvedSettings {
@@ -45,6 +47,7 @@ export function resolveSettings(raw?: Settings | null): ResolvedSettings {
     buildBeforeRun: raw?.buildBeforeRun ?? DEFAULT_SETTINGS.buildBeforeRun,
     theme: raw?.theme ?? DEFAULT_SETTINGS.theme,
     recentWorkspaces: raw?.recentWorkspaces ?? DEFAULT_SETTINGS.recentWorkspaces,
+    wslDistro: raw?.wslDistro ?? DEFAULT_SETTINGS.wslDistro,
   };
 }
 
@@ -193,7 +196,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
       const rosConfigChanged =
         prev.rosSetupPath !== saved.rosSetupPath ||
-        prev.rosDomainId !== saved.rosDomainId;
+        prev.rosDomainId !== saved.rosDomainId ||
+        prev.wslDistro !== saved.wslDistro;
       if (rosConfigChanged) {
         await get().refreshRosHealth();
       }

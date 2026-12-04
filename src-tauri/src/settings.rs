@@ -6,6 +6,7 @@ use thiserror::Error;
 
 pub const DEFAULT_ROS_SETUP_PATH: &str = "/opt/ros/jazzy/setup.bash";
 pub const DEFAULT_EXTERNAL_EDITOR_COMMAND: &str = "code -g {file}:{line}";
+pub const DEFAULT_WSL_DISTRO: &str = "RosForge-Ubuntu-24.04";
 pub const MAX_ROS_DOMAIN_ID: u32 = 232;
 
 #[derive(Debug, Error)]
@@ -68,6 +69,9 @@ pub struct Settings {
     pub theme: ThemeMode,
     #[serde(default)]
     pub recent_workspaces: Vec<String>,
+    /// WSL distro used when RosForge runs natively on a Windows host (ignored on Linux).
+    #[serde(default)]
+    pub wsl_distro: Option<String>,
 }
 
 fn default_ros_setup_path() -> String {
@@ -94,11 +98,32 @@ impl Default for Settings {
             build_before_run: true,
             theme: ThemeMode::Dark,
             recent_workspaces: Vec::new(),
+            wsl_distro: None,
         }
     }
 }
 
 impl Settings {
+    /// Resolves the WSL distro name for Windows-host ROS execution:
+    /// explicit setting > `ROSFORGE_WSL_DISTRO` env var > `DEFAULT_WSL_DISTRO`.
+    pub fn effective_wsl_distro(&self) -> String {
+        if let Some(configured) = self
+            .wsl_distro
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return configured.to_string();
+        }
+        if let Ok(from_env) = std::env::var("ROSFORGE_WSL_DISTRO") {
+            let trimmed = from_env.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+        DEFAULT_WSL_DISTRO.to_string()
+    }
+
     pub fn validate(&self) -> Result<(), SettingsError> {
         if self.ros_setup_path.trim().is_empty() {
             return Err(SettingsError::Validation(

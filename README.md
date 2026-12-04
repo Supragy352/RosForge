@@ -45,7 +45,22 @@ pnpm tauri dev
 
 > **Note (NVIDIA + Wayland):** If the WebKitGTK window appears blank on an NVIDIA Wayland session, launch with `WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri dev`.
 
-### 2. Run on Windows via WSL2 + WSLg
+### 2. Run Natively on Windows (WebView2 Host + WSL2 ROS 2 Jazzy Backend)
+
+RosForge can run natively on Windows while routing all `ros2` and `colcon` commands into your WSL2 Ubuntu 24.04 + ROS 2 Jazzy distro (configure the distro in **Settings → WSL Distro** or `ROSFORGE_WSL_DISTRO`, default `RosForge-Ubuntu-24.04`):
+
+```powershell
+# Build native Windows binary (requires Rust MSVC toolchain + Node 22 + pnpm + WebView2)
+.\scripts\run-windows.ps1 -Build
+
+# Launch native Windows app
+.\scripts\run-windows.ps1
+
+# Or live HMR dev mode on Windows
+.\scripts\run-windows.ps1 -Dev
+```
+
+### 3. Run via WSL2 + WSLg (Linux binary)
 
 ```powershell
 # Fast prebuilt launch (~1-2s; pass -Rebuild after code changes)
@@ -55,7 +70,7 @@ pnpm tauri dev
 wsl -d RosForge-Ubuntu-24.04 -- bash -lc 'cd /mnt/e/Dev/Robotics/RosForge && export CARGO_TARGET_DIR="$HOME/.cache/rosforge-target" && pnpm tauri dev'
 ```
 
-### 3. Run Tests
+### 4. Run Tests
 
 ```bash
 # Rust backend tests (includes live `colcon build` verification under ROS 2 Jazzy)

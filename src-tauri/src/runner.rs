@@ -1,5 +1,8 @@
 use crate::model::{Diagnostic, DiagnosticSeverity};
-use crate::ros_env::{shell_quote, signal_process_group, spawn_in_ros_process_group, RosEnvConfig};
+use crate::ros_env::{
+    shell_quote, signal_process_group, spawn_in_ros_process_group, windows_to_wsl_path,
+    RosEnvConfig,
+};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::collections::{HashMap, HashSet};
@@ -343,7 +346,17 @@ impl RunnerManager {
                 .lock()
                 .map(|g| g.clone())
                 .unwrap_or_default();
-            let diagnostics = parse_build_diagnostics(&lines, &ws_clone);
+            #[allow(unused_mut)]
+            let mut diagnostics = parse_build_diagnostics(&lines, &ws_clone);
+            #[cfg(target_os = "windows")]
+            {
+                let distro = config.effective_wsl_distro();
+                for diag in &mut diagnostics {
+                    if let Some(ref f) = diag.file {
+                        diag.file = Some(crate::ros_env::wsl_to_windows_path(f, distro));
+                    }
+                }
+            }
 
             let duration_ms = started.elapsed().as_millis().min(u32::MAX as u128) as u32;
             let _ = app.emit(
@@ -480,7 +493,12 @@ impl RunnerManager {
                     return Err("Project has no packages with launch files to run.".to_string());
                 }
                 let launch_path = write_aggregated_launch_file(&ws, packages)?;
-                let cmd = format!("ros2 launch {}", shell_quote(&launch_path.to_string_lossy()));
+                let launch_path_str = if cfg!(target_os = "windows") {
+                    windows_to_wsl_path(&launch_path.to_string_lossy())
+                } else {
+                    launch_path.to_string_lossy().to_string()
+                };
+                let cmd = format!("ros2 launch {}", shell_quote(&launch_path_str));
                 (cmd, node_ids.clone(), None)
             }
         };
@@ -715,16 +733,16 @@ pub fn open_in_external_editor(
     }
     let line_str = line.unwrap_or(1).max(1).to_string();
 
-    let expanded = if trimmed.contains("{file}") {
-        trimmed
-            .replace("{file}", &shell_quote(file))
-            .replace("{line}", &line_str)
-    } else {
-        format!("{trimmed} {}", shell_quote(file))
-    };
-
     #[cfg(unix)]
     {
+        let expanded = if trimmed.contains("{file}") {
+            trimmed
+                .replace("{file}", &shell_quote(file))
+                .replace("{line}", &line_str)
+        } else {
+            format!("{trimmed} {}", shell_quote(file))
+        };
+
         std::process::Command::new("bash")
             .arg("-lc")
             .arg(&expanded)
@@ -735,12 +753,28 @@ pub fn open_in_external_editor(
     }
     #[cfg(not(unix))]
     {
-        std::process::Command::new("cmd")
-            .arg("/C")
+        #[cfg(target_os = "windows")]
+        use std::os::windows::process::CommandExt;
+
+        let win_file = format!("\"{}\"", file.replace('"', "\\\""));
+        let expanded = if trimmed.contains("{file}") {
+            trimmed
+                .replace("{file}", &win_file)
+                .replace("{line}", &line_str)
+        } else {
+            format!("{trimmed} {win_file}")
+        };
+
+        let mut cmd = std::process::Command::new("cmd");
+        cmd.arg("/C")
             .arg(&expanded)
             .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
+            .stderr(std::process::Stdio::null());
+        #[cfg(target_os = "windows")]
+        {
+            cmd.creation_flags(0x0800_0000);
+        }
+        cmd.spawn()
             .map_err(|e| format!("Failed launching editor command '{expanded}': {e}"))?;
     }
     Ok(())

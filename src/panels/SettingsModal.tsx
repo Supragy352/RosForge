@@ -72,17 +72,38 @@ export function SettingsModal() {
             </div>
           )}
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
-              ROS 2 Setup Script Path
-            </label>
-            <input
-              type="text"
-              value={draft.rosSetupPath}
-              onChange={(e) => setDraft({ ...draft, rosSetupPath: e.target.value })}
-              placeholder="/opt/ros/jazzy/setup.bash"
-              className="w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-            />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                ROS 2 Setup Script Path
+              </label>
+              <input
+                type="text"
+                value={draft.rosSetupPath}
+                onChange={(e) => setDraft({ ...draft, rosSetupPath: e.target.value })}
+                placeholder="/opt/ros/jazzy/setup.bash"
+                className="w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                WSL Distro (Windows)
+              </label>
+              <input
+                type="text"
+                value={draft.wslDistro ?? ""}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    wslDistro: e.target.value.trim() ? e.target.value : null,
+                  })
+                }
+                placeholder="RosForge-Ubuntu-24.04"
+                title="Used only when RosForge runs natively on Windows to execute ROS 2 commands in WSL"
+                className="w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
