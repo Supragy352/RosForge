@@ -4,6 +4,7 @@ expression: "render_node_source(&field_math_fixture(PackageLang::Python))"
 ---
 === src/beh_field_math_py/beh_field_math_py/math_node.py ===
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from geometry_msgs.msg import Twist
 from std_msgs.msg import Float64
@@ -39,7 +40,7 @@ def main(args=None):
     node = MathNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

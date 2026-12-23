@@ -1,7 +1,8 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
-import { AlertCircle, AlertTriangle, Clock, Code2, Sliders } from "lucide-react";
-import type { PackageLang, PortKind, RosNode } from "../bindings";
+import { AlertCircle, AlertTriangle, ChevronDown, ChevronRight, Code2 } from "lucide-react";
+import type { Behavior, PackageLang, PortKind, RosNode } from "../bindings";
+import { behaviorLabel } from "../utils/behaviors";
 import { channelColorForType } from "./channelColors";
 
 export interface ResolvedPortSummary {
@@ -10,6 +11,7 @@ export interface ResolvedPortSummary {
   channelName: string;
   interfaceType: string;
   origin: "ui" | "code";
+  behavior?: Behavior | null;
 }
 
 export interface RosNodeCardData extends Record<string, unknown> {
@@ -24,74 +26,108 @@ export interface RosNodeCardData extends Record<string, unknown> {
 
 export type RosFlowNode = Node<RosNodeCardData, "rosNode">;
 
-const PORT_GROUPS: Array<{ kind: PortKind; label: string; side: "in" | "out" }> = [
-  { kind: "pub", label: "Publishes", side: "out" },
-  { kind: "sub", label: "Subscribes", side: "in" },
-  { kind: "srv_server", label: "Serves", side: "in" },
-  { kind: "srv_client", label: "Calls", side: "out" },
-  { kind: "action_server", label: "Action Server", side: "in" },
-  { kind: "action_client", label: "Action Client", side: "out" },
-];
+const OUTGOING_KINDS = new Set<PortKind>(["pub", "srv_client", "action_client"]);
 
+const PORT_ROLE_SHORT: Record<PortKind, string> = {
+  pub: "pub",
+  sub: "sub",
+  srv_server: "srv",
+  srv_client: "call",
+  action_server: "act",
+  action_client: "goal",
+};
+
+function portSocketClass(kind: PortKind): string {
+  if (kind === "srv_server" || kind === "srv_client") {
+    return "!rounded-[1.5px] rotate-45";
+  }
+  if (kind === "action_server" || kind === "action_client") {
+    return "!rounded-[2px]";
+  }
+  return "!rounded-full";
+}
+
+/**
+ * Blender `node_draw_basis`-inspired ROS 2 Node block:
+ * - Matte `#303030` body (`--bl-node-bg`) with desaturated `nodeclass_*` header bar
+ * - Crisp 1px border (`#ed5700` Blender orange when selected, zero blurry glow)
+ * - Outputs at the top (right-aligned, edge-straddling sockets), inputs below
+ *   (left-aligned, edge-straddling sockets), plus Blender virtual extension sockets
+ *   (`id="in"` / `id="out"`) for wiring new connections.
+ */
 export const RosNodeCard = memo(function RosNodeCard({
   data,
   selected,
 }: NodeProps<RosFlowNode>) {
   const { node, lang, ports, hasError, hasWarning, isRunning } = data;
+  const [collapsed, setCollapsed] = useState(false);
   const isPy = lang === "python";
+
+  const outgoingPorts = ports.filter((p) => OUTGOING_KINDS.has(p.kind));
+  const incomingPorts = ports.filter((p) => !OUTGOING_KINDS.has(p.kind));
+
+  // Blender `userdef_default_theme.c` desaturated `nodeclass_*` header colors
+  const headerBg = hasError
+    ? "#5a242a" // nodeclass_output (alert crimson)
+    : isRunning
+      ? "#2b652b" // nodeclass_shader (running forest green)
+      : isPy
+        ? "#6b4c24" // nodeclass_texture (muted warm ochre for Python)
+        : "#264e70"; // nodeclass_script/vector (muted steel blue for C++)
+
+  const borderColor = selected
+    ? "var(--bl-select)"
+    : hasError
+      ? "#d94a56"
+      : isRunning
+        ? "#4ea854"
+        : "var(--bl-node-border)";
 
   return (
     <div
-      className={`relative w-[248px] rounded-xl border-2 bg-white shadow-md transition-all dark:bg-slate-900 ${
-        selected
-          ? "border-sky-400 ring-4 ring-sky-400/30 shadow-lg shadow-sky-500/20"
-          : isRunning
-            ? "border-emerald-400 ring-2 ring-emerald-400/25 shadow-md shadow-emerald-500/15"
-            : hasError
-              ? "border-rose-500"
-              : "border-slate-300 dark:border-slate-700"
-      }`}
+      style={{
+        borderColor,
+        boxShadow: selected
+          ? "0 0 0 1px var(--bl-select), 0 8px 20px rgba(0, 0, 0, 0.5)"
+          : "0 0 0 1px rgba(0, 0, 0, 0.42), 0 6px 16px rgba(0, 0, 0, 0.42)",
+      }}
+      className="relative w-[236px] rounded-[6px] border bg-[var(--bl-node-bg)] text-[var(--bl-text)] select-none"
     >
-      {/* Left target handle (Subscribe / Server / Incoming) */}
-      <Handle
-        id="in"
-        type="target"
-        position={Position.Left}
-        title="Connect from Topic/Service/Action"
-        className="!h-3 !w-3 !border-2 !border-slate-900 !bg-sky-400 hover:!scale-125"
-      />
+      {/* Blender Category Header (`NODE_DY` ~ 24px) */}
+      <div
+        style={{ backgroundColor: headerBg }}
+        className={`flex h-[25px] items-center justify-between gap-1.5 px-2 text-[#f0f0f0] ${
+          collapsed ? "rounded-[5px]" : "rounded-t-[5px] border-b border-black/35"
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setCollapsed((v) => !v);
+            }}
+            title={collapsed ? "Expand node sockets" : "Collapse node"}
+            className="nodrag flex h-4 w-4 shrink-0 items-center justify-center rounded-sm text-white/75 hover:bg-white/10 hover:text-white"
+          >
+            {collapsed ? (
+              <ChevronRight className="h-3 w-3" />
+            ) : (
+              <ChevronDown className="h-3 w-3" />
+            )}
+          </button>
 
-      {/* Right source handle (Publish / Client / Outgoing) */}
-      <Handle
-        id="out"
-        type="source"
-        position={Position.Right}
-        title="Drag to Topic/Service/Action (or empty canvas to create topic)"
-        className="!h-3 !w-3 !border-2 !border-slate-900 !bg-emerald-400 hover:!scale-125"
-      />
-
-      {/* Header */}
-      <div className="flex items-center justify-between gap-2 rounded-t-[10px] border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/70">
-        <div className="flex min-w-0 items-center gap-1.5">
           {isRunning && (
             <span
-              title="Node is running"
-              className="relative flex h-2.5 w-2.5 shrink-0"
-            >
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
-            </span>
+              title="Node process active"
+              className="h-2 w-2 shrink-0 rounded-full bg-[#78f244] shadow-[0_0_4px_#78f244]"
+            />
           )}
+
           <span
-            className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
-              isPy
-                ? "bg-amber-500/20 text-amber-600 dark:text-amber-300"
-                : "bg-indigo-500/20 text-indigo-600 dark:text-indigo-300"
-            }`}
+            className="truncate text-[11.5px] font-medium tracking-[0.01em]"
+            style={{ textShadow: "0 1px 1px rgba(0, 0, 0, 0.55)" }}
           >
-            {isPy ? "PY" : "C++"}
-          </span>
-          <span className="truncate font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
             {node.name}
           </span>
         </div>
@@ -100,75 +136,186 @@ export const RosNodeCard = memo(function RosNodeCard({
           {node.ownership === "handwritten" && (
             <span
               title="Handwritten node (source owned by user)"
-              className="inline-flex items-center rounded bg-violet-500/15 px-1 py-0.5 text-[10px] text-violet-400"
+              className="inline-flex items-center text-white/80"
             >
               <Code2 className="h-3 w-3" />
             </span>
           )}
           {hasError && (
             <span title="Validation error">
-              <AlertCircle className="h-3.5 w-3.5 text-rose-500" />
+              <AlertCircle className="h-3 w-3 text-[#ff7b86]" />
             </span>
           )}
           {!hasError && hasWarning && (
             <span title="Validation warning">
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
+              <AlertTriangle className="h-3 w-3 text-[#ffc14d]" />
             </span>
           )}
+          <span className="rounded-[2px] bg-black/30 px-1 py-[1px] font-mono text-[9px] font-semibold tracking-tight text-white/85">
+            {isPy ? "PY" : "C++"}
+          </span>
         </div>
       </div>
 
-      {/* Grouped Port Rows */}
-      <div className="space-y-1.5 px-3 py-2 text-[11px]">
-        {ports.length === 0 ? (
-          <div className="py-1 text-center text-[11px] italic text-slate-400 dark:text-slate-500">
-            Drag handles to wire channels
-          </div>
-        ) : (
-          PORT_GROUPS.map((group) => {
-            const groupPorts = ports.filter((p) => p.kind === group.kind);
-            if (groupPorts.length === 0) return null;
+      {collapsed ? (
+        /* Keep default handles mounted when collapsed so React Flow edges remain attached */
+        <>
+          <Handle
+            id="in"
+            type="target"
+            position={Position.Left}
+            className="!h-2.5 !w-2.5 !border !border-[#141414] !bg-[#7a7a7a]"
+          />
+          <Handle
+            id="out"
+            type="source"
+            position={Position.Right}
+            className="!h-2.5 !w-2.5 !border !border-[#141414] !bg-[#7a7a7a]"
+          />
+        </>
+      ) : (
+        <div className="py-1">
+          {/* Outgoing Sockets (Blender places outputs at the top, right-aligned) */}
+          {outgoingPorts.map((p) => {
+            const color = channelColorForType(p.interfaceType);
+            const beh = behaviorLabel(p.behavior);
             return (
-              <div key={group.kind} className="space-y-0.5">
-                <div className="text-[9px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                  {group.label}
-                </div>
-                {groupPorts.map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex items-center justify-between gap-1.5 rounded bg-slate-100/80 px-1.5 py-0.5 dark:bg-slate-800/70"
-                  >
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: channelColorForType(p.interfaceType) }}
-                      />
-                      <span className="truncate font-mono text-[11px] text-slate-800 dark:text-slate-200">
-                        {p.channelName}
-                      </span>
-                    </div>
-                    {p.origin === "code" && (
-                      <span className="font-mono text-[9px] text-violet-400">&lt;/&gt;</span>
-                    )}
-                  </div>
-                ))}
+              <div
+                key={p.id}
+                className="relative flex h-[21px] items-center justify-end gap-1.5 px-2.5 hover:bg-white/[0.03]"
+              >
+                {p.origin === "code" && (
+                  <span className="font-mono text-[9px] text-[var(--bl-text-dim)]">
+                    &lt;/&gt;
+                  </span>
+                )}
+                {beh && (
+                  <span className="rounded-[2px] bg-black/25 px-1 font-mono text-[9px] text-[#9ec3ff]">
+                    {beh}
+                  </span>
+                )}
+                <span className="font-mono text-[9.5px] uppercase text-[var(--bl-text-dim)]">
+                  {PORT_ROLE_SHORT[p.kind]}
+                </span>
+                <span className="truncate font-mono text-[11px] text-[var(--bl-text)]">
+                  {p.channelName}
+                </span>
+                <Handle
+                  id={`out:${p.id}`}
+                  type="source"
+                  position={Position.Right}
+                  title={`${p.kind}: ${p.channelName} (${p.interfaceType})`}
+                  style={{
+                    backgroundColor: color,
+                    right: -5,
+                  }}
+                  className={`!h-[10px] !w-[10px] !translate-x-0 !border-[1.5px] !border-[#141414] transition-transform hover:!scale-125 ${portSocketClass(
+                    p.kind
+                  )}`}
+                />
               </div>
             );
-          })
-        )}
-      </div>
+          })}
 
-      {/* Footer: Params & Timers counts */}
-      <div className="flex items-center justify-between border-t border-slate-200/80 px-3 py-1.5 text-[10px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
-        <span className="inline-flex items-center gap-1">
-          <Sliders className="h-3 w-3" />
-          {node.params.length} {node.params.length === 1 ? "param" : "params"}
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <Clock className="h-3 w-3" />
-          {node.timers.length} {node.timers.length === 1 ? "timer" : "timers"}
-        </span>
-      </div>
+          {/* Incoming Sockets (left-aligned below outputs, just like Blender) */}
+          {incomingPorts.map((p) => {
+            const color = channelColorForType(p.interfaceType);
+            const beh = behaviorLabel(p.behavior);
+            return (
+              <div
+                key={p.id}
+                className="relative flex h-[21px] items-center justify-between gap-1.5 px-2.5 hover:bg-white/[0.03]"
+              >
+                <Handle
+                  id={`in:${p.id}`}
+                  type="target"
+                  position={Position.Left}
+                  title={`${p.kind}: ${p.channelName} (${p.interfaceType})`}
+                  style={{
+                    backgroundColor: color,
+                    left: -5,
+                  }}
+                  className={`!h-[10px] !w-[10px] !translate-x-0 !border-[1.5px] !border-[#141414] transition-transform hover:!scale-125 ${portSocketClass(
+                    p.kind
+                  )}`}
+                />
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate font-mono text-[11px] text-[var(--bl-text)]">
+                    {p.channelName}
+                  </span>
+                  <span className="shrink-0 font-mono text-[9.5px] uppercase text-[var(--bl-text-dim)]">
+                    {PORT_ROLE_SHORT[p.kind]}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  {beh && (
+                    <span className="rounded-[2px] bg-black/25 px-1 font-mono text-[9px] text-[#9ec3ff]">
+                      {beh}
+                    </span>
+                  )}
+                  {p.origin === "code" && (
+                    <span className="font-mono text-[9px] text-[var(--bl-text-dim)]">
+                      &lt;/&gt;
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Blender Virtual Extension Sockets (`virtual_node_socket_color` hollow pin) */}
+          <div className="relative mt-0.5 flex h-[20px] items-center justify-between px-2.5 text-[10px] text-[var(--bl-text-dim)]">
+            <Handle
+              id="in"
+              type="target"
+              position={Position.Left}
+              title="Connect from Topic, Service, or Action"
+              style={{ left: -5 }}
+              className="!h-[9px] !w-[9px] !translate-x-0 !rounded-full !border-[1.5px] !border-[#808080] !bg-[#232323] transition-transform hover:!scale-125 hover:!border-white"
+            />
+            <span className="font-mono text-[9.5px]">in</span>
+            <span className="font-mono text-[9.5px]">out</span>
+            <Handle
+              id="out"
+              type="source"
+              position={Position.Right}
+              title="Drag to Topic/Service/Action (or drop on canvas to create Topic)"
+              style={{ right: -5 }}
+              className="!h-[9px] !w-[9px] !translate-x-0 !rounded-full !border-[1.5px] !border-[#808080] !bg-[#232323] transition-transform hover:!scale-125 hover:!border-white"
+            />
+          </div>
+
+          {/* Blender recessed value boxes for Namespace / Params / Timers */}
+          {(node.namespace ||
+            node.params.length > 0 ||
+            node.timers.length > 0) && (
+            <div className="mt-1 space-y-[3px] border-t border-black/20 px-2 pt-1.5 pb-0.5">
+              {node.namespace && (
+                <div className="flex items-center justify-between rounded-[3px] bg-[var(--bl-node-inset)] px-2 py-[2px] text-[10px]">
+                  <span className="text-[var(--bl-text-muted)]">Namespace</span>
+                  <span className="truncate font-mono text-[var(--bl-text)]">
+                    {node.namespace}
+                  </span>
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-1">
+                <div className="flex items-center justify-between rounded-[3px] bg-[var(--bl-node-inset)] px-1.5 py-[2px] text-[10px]">
+                  <span className="text-[var(--bl-text-muted)]">Params</span>
+                  <span className="font-mono text-[var(--bl-text)]">
+                    {node.params.length}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between rounded-[3px] bg-[var(--bl-node-inset)] px-1.5 py-[2px] text-[10px]">
+                  <span className="text-[var(--bl-text-muted)]">Timers</span>
+                  <span className="font-mono text-[var(--bl-text)]">
+                    {node.timers.length}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 });

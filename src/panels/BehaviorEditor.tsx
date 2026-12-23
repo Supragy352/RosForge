@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Sparkles, Trash2 } from "lucide-react";
+import { Cpu, Plus, Trash2 } from "lucide-react";
 import type {
   Behavior,
   LogLevel,
@@ -64,7 +64,6 @@ export function BehaviorEditor({
     [pubPorts, targetPortId]
   );
 
-  // Lazily fetch ROS 2 interface field trees via `ros2 interface show` (F3.3)
   useEffect(() => {
     if (hostChannel?.type) {
       void loadInterfaceDefinition(hostChannel.type);
@@ -108,18 +107,18 @@ export function BehaviorEditor({
 
   if (node.ownership !== "generated") {
     return (
-      <div className="rounded border border-slate-200/70 bg-slate-100/60 px-2 py-1 text-[10px] text-slate-500 dark:border-slate-800 dark:bg-slate-950/60">
+      <div className="rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] px-2 py-1 text-[10px] text-[var(--bl-text-muted)]">
         Behavior templates are only available on generated nodes.
       </div>
     );
   }
 
   return (
-    <div className="space-y-2 rounded-md border border-violet-500/25 bg-violet-500/[0.04] p-2">
+    <div className="space-y-2 rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-node-inset)] p-2">
       <div className="flex items-center justify-between gap-1.5">
-        <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-violet-500 dark:text-violet-300">
-          <Sparkles className="h-3 w-3" />
-          Behavior Template
+        <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--bl-text-muted)]">
+          <Cpu className="h-3 w-3 text-[#70b2ff]" />
+          Behavior Modifier
         </span>
       </div>
 
@@ -138,14 +137,13 @@ export function BehaviorEditor({
 
       {behavior && (
         <div className="space-y-2 pt-0.5">
-          {/* Shared Target Publisher selector for pub-targeting templates */}
           {"target_port_id" in behavior && (
             <div>
-              <label className="mb-0.5 block text-[10px] font-medium text-slate-500">
+              <label className="mb-0.5 block text-[10px] text-[var(--bl-text-muted)]">
                 Target Publisher (same node)
               </label>
               {pubPorts.length === 0 ? (
-                <div className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-500">
+                <div className="rounded-[3px] border border-[#9e6514] bg-[#4a300b] px-2 py-1 text-[10px] text-[#ffd48a]">
                   Add a publisher port on this node first.
                 </div>
               ) : (
@@ -167,11 +165,10 @@ export function BehaviorEditor({
             </div>
           )}
 
-          {/* 1. Log Message */}
           {behavior.template === "log_message" && (
             <>
               <div>
-                <label className="mb-0.5 block text-[10px] font-medium text-slate-500">
+                <label className="mb-0.5 block text-[10px] text-[var(--bl-text-muted)]">
                   Log Level
                 </label>
                 <select
@@ -188,7 +185,7 @@ export function BehaviorEditor({
                 </select>
               </div>
               <div>
-                <label className="mb-0.5 block text-[10px] font-medium text-slate-500">
+                <label className="mb-0.5 block text-[10px] text-[var(--bl-text-muted)]">
                   Fields to Log (empty = full message)
                 </label>
                 {inputFields.length > 0 && (
@@ -205,10 +202,10 @@ export function BehaviorEditor({
                               : [...behavior.fields, lf.path];
                             onChange({ ...behavior, fields: next });
                           }}
-                          className={`rounded border px-1.5 py-0.5 font-mono text-[10px] transition ${
+                          className={`rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] transition ${
                             active
-                              ? "border-violet-500 bg-violet-500/20 text-violet-300"
-                              : "border-slate-300 text-slate-500 hover:border-violet-400 dark:border-slate-700"
+                              ? "border-[var(--bl-accent)] bg-[var(--bl-accent)] text-white"
+                              : "border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] text-[var(--bl-text-muted)] hover:text-[var(--bl-text-hi)]"
                           }`}
                           title={lf.fieldType}
                         >
@@ -237,10 +234,9 @@ export function BehaviorEditor({
             </>
           )}
 
-          {/* 2. Republish */}
           {behavior.template === "republish" && (
             <div>
-              <label className="mb-0.5 block text-[10px] font-medium text-slate-500">
+              <label className="mb-0.5 block text-[10px] text-[var(--bl-text-muted)]">
                 Throttle (Hz, optional)
               </label>
               <input
@@ -265,7 +261,6 @@ export function BehaviorEditor({
             </div>
           )}
 
-          {/* 3. Publish Constant */}
           {behavior.template === "publish_constant" && (
             <ConstantFieldsForm
               title="Message Fields"
@@ -277,12 +272,11 @@ export function BehaviorEditor({
             />
           )}
 
-          {/* 4. Waveform (Counter / Sine / Ramp) */}
           {behavior.template === "waveform" && (
             <>
               <div className="grid grid-cols-2 gap-1.5">
                 <div>
-                  <label className="mb-0.5 block text-[10px] font-medium text-slate-500">
+                  <label className="mb-0.5 block text-[10px] text-[var(--bl-text-muted)]">
                     Mode
                   </label>
                   <select
@@ -298,13 +292,15 @@ export function BehaviorEditor({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-0.5 block text-[10px] font-medium text-slate-500">
+                  <label className="mb-0.5 block text-[10px] text-[var(--bl-text-muted)]">
                     Target Field
                   </label>
                   {targetFields.length > 0 ? (
                     <select
                       value={behavior.field}
-                      onChange={(e) => onChange({ ...behavior, field: e.target.value })}
+                      onChange={(e) =>
+                        onChange({ ...behavior, field: e.target.value })
+                      }
                       className="inspector-input font-mono text-[11px]"
                     >
                       {!targetFields.some((f) => f.path === behavior.field) && (
@@ -320,7 +316,9 @@ export function BehaviorEditor({
                     <input
                       type="text"
                       value={behavior.field}
-                      onChange={(e) => onChange({ ...behavior, field: e.target.value })}
+                      onChange={(e) =>
+                        onChange({ ...behavior, field: e.target.value })
+                      }
                       placeholder="data"
                       className="inspector-input font-mono text-[11px]"
                     />
@@ -331,7 +329,7 @@ export function BehaviorEditor({
               <div className="grid grid-cols-3 gap-1.5">
                 {behavior.mode !== "counter" && (
                   <div>
-                    <label className="mb-0.5 block text-[10px] font-medium text-slate-500">
+                    <label className="mb-0.5 block text-[10px] text-[var(--bl-text-muted)]">
                       Amplitude
                     </label>
                     <input
@@ -339,7 +337,10 @@ export function BehaviorEditor({
                       step={0.1}
                       value={behavior.amplitude ?? 1}
                       onChange={(e) =>
-                        onChange({ ...behavior, amplitude: Number(e.target.value) || 0 })
+                        onChange({
+                          ...behavior,
+                          amplitude: Number(e.target.value) || 0,
+                        })
                       }
                       className="inspector-input font-mono text-[11px]"
                     />
@@ -347,7 +348,7 @@ export function BehaviorEditor({
                 )}
                 {behavior.mode === "sine" && (
                   <div>
-                    <label className="mb-0.5 block text-[10px] font-medium text-slate-500">
+                    <label className="mb-0.5 block text-[10px] text-[var(--bl-text-muted)]">
                       Freq (Hz)
                     </label>
                     <input
@@ -366,7 +367,7 @@ export function BehaviorEditor({
                 )}
                 {behavior.mode !== "sine" && (
                   <div>
-                    <label className="mb-0.5 block text-[10px] font-medium text-slate-500">
+                    <label className="mb-0.5 block text-[10px] text-[var(--bl-text-muted)]">
                       Step
                     </label>
                     <input
@@ -384,11 +385,10 @@ export function BehaviorEditor({
             </>
           )}
 
-          {/* 5. Field Math */}
           {behavior.template === "field_math" && (
             <>
               <div>
-                <label className="mb-0.5 block text-[10px] font-medium text-slate-500">
+                <label className="mb-0.5 block text-[10px] text-[var(--bl-text-muted)]">
                   Output Field (on target pub)
                 </label>
                 {targetFields.length > 0 ? (
@@ -399,8 +399,12 @@ export function BehaviorEditor({
                     }
                     className="inspector-input font-mono text-[11px]"
                   >
-                    {!targetFields.some((f) => f.path === behavior.output_field) && (
-                      <option value={behavior.output_field}>{behavior.output_field}</option>
+                    {!targetFields.some(
+                      (f) => f.path === behavior.output_field
+                    ) && (
+                      <option value={behavior.output_field}>
+                        {behavior.output_field}
+                      </option>
                     )}
                     {targetFields.map((lf) => (
                       <option key={lf.path} value={lf.path}>
@@ -422,7 +426,7 @@ export function BehaviorEditor({
               </div>
 
               <div>
-                <label className="mb-0.5 block text-[10px] font-medium text-slate-500">
+                <label className="mb-0.5 block text-[10px] text-[var(--bl-text-muted)]">
                   Expression (+ - * / abs min max clamp)
                 </label>
                 <input
@@ -449,7 +453,7 @@ export function BehaviorEditor({
                           })
                         }
                         title={`Insert input field ${lf.path} (${lf.fieldType})`}
-                        className="rounded border border-slate-300 px-1 py-0.5 font-mono text-[9px] text-slate-500 hover:border-sky-400 hover:text-sky-400 dark:border-slate-700"
+                        className="rounded-[2px] border border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] px-1 py-0.5 font-mono text-[9px] text-[var(--bl-text-muted)] hover:border-[var(--bl-accent)] hover:text-[var(--bl-text-hi)]"
                       >
                         +{lf.path}
                       </button>
@@ -460,11 +464,10 @@ export function BehaviorEditor({
             </>
           )}
 
-          {/* 6. Threshold */}
           {behavior.template === "threshold" && (
             <div className="grid grid-cols-3 gap-1.5">
               <div>
-                <label className="mb-0.5 block text-[10px] font-medium text-slate-500">
+                <label className="mb-0.5 block text-[10px] text-[var(--bl-text-muted)]">
                   Input Field
                 </label>
                 {inputFields.length > 0 ? (
@@ -476,7 +479,9 @@ export function BehaviorEditor({
                     className="inspector-input font-mono text-[11px]"
                   >
                     {!inputFields.some((f) => f.path === behavior.input_field) && (
-                      <option value={behavior.input_field}>{behavior.input_field}</option>
+                      <option value={behavior.input_field}>
+                        {behavior.input_field}
+                      </option>
                     )}
                     {inputFields.map((lf) => (
                       <option key={lf.path} value={lf.path}>
@@ -496,7 +501,7 @@ export function BehaviorEditor({
                 )}
               </div>
               <div>
-                <label className="mb-0.5 block text-[10px] font-medium text-slate-500">
+                <label className="mb-0.5 block text-[10px] text-[var(--bl-text-muted)]">
                   Op
                 </label>
                 <select
@@ -517,7 +522,7 @@ export function BehaviorEditor({
                 </select>
               </div>
               <div>
-                <label className="mb-0.5 block text-[10px] font-medium text-slate-500">
+                <label className="mb-0.5 block text-[10px] text-[var(--bl-text-muted)]">
                   Value
                 </label>
                 <input
@@ -533,13 +538,13 @@ export function BehaviorEditor({
             </div>
           )}
 
-          {/* 7. Echo Service */}
           {behavior.template === "echo_service" && (
             <>
               {(hostChannel?.type === "std_srvs/srv/Trigger" ||
                 hostChannel?.type === "std_srvs/srv/SetBool") && (
-                <div className="text-[10px] text-slate-500">
-                  Leave empty to return <code className="font-mono">success=true, message=&quot;OK&quot;</code>.
+                <div className="text-[10px] text-[var(--bl-text-muted)]">
+                  Leave empty to return{" "}
+                  <code className="font-mono">success=true, message=&quot;OK&quot;</code>.
                 </div>
               )}
               <ConstantFieldsForm
@@ -553,11 +558,10 @@ export function BehaviorEditor({
             </>
           )}
 
-          {/* 8. Fake Action */}
           {behavior.template === "fake_action" && (
             <div className="grid grid-cols-2 gap-1.5">
               <div>
-                <label className="mb-0.5 block text-[10px] font-medium text-slate-500">
+                <label className="mb-0.5 block text-[10px] text-[var(--bl-text-muted)]">
                   Steps
                 </label>
                 <input
@@ -567,14 +571,17 @@ export function BehaviorEditor({
                   onChange={(e) =>
                     onChange({
                       ...behavior,
-                      steps: Math.max(1, Number.parseInt(e.target.value || "1", 10)),
+                      steps: Math.max(
+                        1,
+                        Number.parseInt(e.target.value || "1", 10)
+                      ),
                     })
                   }
                   className="inspector-input font-mono text-[11px]"
                 />
               </div>
               <div>
-                <label className="mb-0.5 block text-[10px] font-medium text-slate-500">
+                <label className="mb-0.5 block text-[10px] text-[var(--bl-text-muted)]">
                   Step Delay (ms)
                 </label>
                 <input
@@ -645,7 +652,7 @@ function ConstantFieldsForm({
 
   return (
     <div className="space-y-1.5">
-      <div className="text-[10px] font-medium text-slate-500">{title}</div>
+      <div className="text-[10px] text-[var(--bl-text-muted)]">{title}</div>
       {allKeys.map((key) => {
         const fType = typeByPath.get(key);
         const val = values[key] ?? "";
@@ -653,7 +660,7 @@ function ConstantFieldsForm({
         return (
           <div key={key} className="flex items-center gap-1">
             <span
-              className="w-24 shrink-0 truncate font-mono text-[10px] text-slate-600 dark:text-slate-300"
+              className="w-24 shrink-0 truncate font-mono text-[10px] text-[var(--bl-text-muted)]"
               title={fType ? `${key} (${fType})` : key}
             >
               {key}
@@ -669,7 +676,7 @@ function ConstantFieldsForm({
               <button
                 type="button"
                 onClick={() => setField(key, "")}
-                className="text-rose-400 hover:text-rose-300"
+                className="text-[#ff6b78] hover:text-[#ff9aa3]"
                 title="Remove field"
               >
                 <Trash2 className="h-3 w-3" />
@@ -694,9 +701,9 @@ function ConstantFieldsForm({
             setField(k, values[k] ?? "0");
             setCustomFieldName("");
           }}
-          className="inline-flex items-center gap-0.5 rounded border border-slate-300 px-1.5 py-1 text-[10px] text-sky-500 hover:bg-sky-500/10 dark:border-slate-700"
+          className="bl-btn !h-[21px] !px-2 !text-[10px]"
         >
-          <Plus className="h-3 w-3" /> Add
+          <Plus className="h-2.5 w-2.5" /> Add
         </button>
       </div>
     </div>

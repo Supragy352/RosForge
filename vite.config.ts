@@ -24,6 +24,7 @@ export default defineConfig({
       ignored: [
         "**/src-tauri/**",
         "**/docs/**",
+        "**/tracker/**",
         "**/wsl-ubuntu-24.04/**",
       ],
     },
@@ -31,6 +32,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
-    include: ["src/**/*.test.{ts,tsx}"],
+    maxWorkers: 2,
+    include: ["src/**/*.test.{ts,tsx,mjs}"],
   },
 });

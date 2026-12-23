@@ -4,6 +4,7 @@ expression: "render_node_source(&threshold_fixture(PackageLang::Python))"
 ---
 === src/beh_threshold_py/beh_threshold_py/threshold_node.py ===
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from std_msgs.msg import Bool, Float64
 
@@ -37,7 +38,7 @@ def main(args=None):
     node = ThresholdNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

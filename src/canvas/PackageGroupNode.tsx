@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { type Node, type NodeProps, NodeResizer } from "@xyflow/react";
-import { Box, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { PackageLang } from "../bindings";
 
 export interface PackageGroupData extends Record<string, unknown> {
@@ -16,6 +16,11 @@ export interface PackageGroupData extends Record<string, unknown> {
 
 export type PackageFlowNode = Node<PackageGroupData, "packageGroup">;
 
+/**
+ * Blender `NodeFrame`-style container for ROS 2 Packages (`ament_python` / `ament_cmake`):
+ * Subtle translucent matte backdrop, crisp 1px solid hairline border (orange when selected),
+ * and understated top frame title bar.
+ */
 export const PackageGroupNode = memo(function PackageGroupNode({
   data,
   selected,
@@ -24,6 +29,12 @@ export const PackageGroupNode = memo(function PackageGroupNode({
   const expandLeft = data.expandLeft ?? 0;
   const expandTop = data.expandTop ?? 0;
 
+  const borderColor = selected
+    ? "var(--bl-select)"
+    : data.hasError
+      ? "#c9404c"
+      : "var(--bl-frame-border)";
+
   return (
     <div
       style={{
@@ -31,42 +42,36 @@ export const PackageGroupNode = memo(function PackageGroupNode({
         marginTop: expandTop ? -expandTop : undefined,
         width: expandLeft ? `calc(100% + ${expandLeft}px)` : "100%",
         height: expandTop ? `calc(100% + ${expandTop}px)` : "100%",
+        backgroundColor: "var(--bl-frame-bg)",
+        borderColor,
+        boxShadow: selected ? "0 0 0 1px var(--bl-select)" : "inset 0 1px 0 rgba(255,255,255,0.03)",
       }}
-      className={`rounded-xl border-2 border-dashed transition-colors ${
-        selected
-          ? "border-sky-400 bg-sky-500/[0.08] ring-2 ring-sky-400/40 dark:border-sky-400 dark:bg-sky-400/[0.08]"
-          : data.hasError
-            ? "border-rose-500/70 bg-rose-500/[0.04]"
-            : "border-slate-300/90 bg-slate-100/50 dark:border-slate-700/90 dark:bg-slate-900/45"
-      }`}
+      className="rounded-[6px] border select-none"
     >
       <NodeResizer
-        minWidth={290}
+        minWidth={286}
         minHeight={180}
         isVisible={selected}
-        lineClassName="!border-sky-400"
-        handleClassName="!h-2.5 !w-2.5 !rounded-sm !bg-sky-400 !border-slate-950"
+        lineClassName="!border-[var(--bl-select)]"
+        handleClassName="!h-2 !w-2 !rounded-[1px] !bg-[var(--bl-select)] !border-[#111111]"
       />
-      <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 px-3 py-2 dark:border-slate-800/80">
+      <div className="flex h-[28px] items-center justify-between gap-2 rounded-t-[5px] border-b border-black/20 bg-black/15 px-2.5">
         <div className="flex min-w-0 items-center gap-2">
-          <Box className="h-3.5 w-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
-          <span className="truncate font-mono text-xs font-bold text-slate-800 dark:text-slate-100">
+          <span
+            className="h-2 w-2 shrink-0 rounded-[2px]"
+            style={{ backgroundColor: isPy ? "#b38340" : "#4b82b8" }}
+          />
+          <span className="truncate font-mono text-[11.5px] font-medium text-[var(--bl-text)]">
             {data.name}
           </span>
-          <span
-            className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
-              isPy
-                ? "bg-amber-500/15 text-amber-600 dark:text-amber-300"
-                : "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300"
-            }`}
-          >
+          <span className="font-mono text-[10px] text-[var(--bl-text-dim)]">
             {isPy ? "ament_python" : "ament_cmake"}
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <span className="text-[10px] text-slate-500">
-            {data.nodeCount} {data.nodeCount === 1 ? "node" : "nodes"}
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[10px] text-[var(--bl-text-dim)]">
+            {data.nodeCount}
           </span>
           <button
             type="button"
@@ -75,9 +80,9 @@ export const PackageGroupNode = memo(function PackageGroupNode({
               e.stopPropagation();
               data.onQuickAddNode(data.packageId);
             }}
-            className="inline-flex items-center gap-0.5 rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-sky-500 hover:text-slate-950 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-sky-500 dark:hover:text-slate-950"
+            className="nodrag inline-flex h-[18px] items-center gap-0.5 rounded-[2px] border border-[var(--bl-btn-border)] bg-[var(--bl-btn-bg)] px-1.5 text-[10px] text-[var(--bl-text)] hover:bg-[var(--bl-accent)] hover:text-white"
           >
-            <Plus className="h-3 w-3" />
+            <Plus className="h-2.5 w-2.5" />
             Node
           </button>
         </div>

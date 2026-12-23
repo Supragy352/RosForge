@@ -5,6 +5,7 @@ expression: "render_node_source(&republish_fixture(PackageLang::Python))"
 === src/beh_republish_py/beh_republish_py/relay_node.py ===
 import time
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from std_msgs.msg import Float64
 
@@ -41,7 +42,7 @@ def main(args=None):
     node = RelayNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

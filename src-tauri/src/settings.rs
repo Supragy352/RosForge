@@ -292,4 +292,54 @@ mod tests {
             DEFAULT_EXTERNAL_EDITOR_COMMAND
         );
     }
+
+    #[test]
+    fn validates_empty_paths_editor_and_domain_id_boundary() {
+        let mut s = Settings::default();
+        s.ros_domain_id = MAX_ROS_DOMAIN_ID;
+        assert!(s.validate().is_ok());
+
+        s.ros_domain_id = MAX_ROS_DOMAIN_ID + 1;
+        assert!(matches!(s.validate(), Err(SettingsError::Validation(_))));
+        s.ros_domain_id = 0;
+
+        s.ros_setup_path = "   ".to_string();
+        assert!(matches!(s.validate(), Err(SettingsError::Validation(_))));
+        s.ros_setup_path = DEFAULT_ROS_SETUP_PATH.to_string();
+
+        s.external_editor_command = String::new();
+        assert!(matches!(s.validate(), Err(SettingsError::Validation(_))));
+    }
+
+    #[test]
+    fn resolves_effective_wsl_distro_and_xdg_config_home() {
+        let prev_wsl = std::env::var("ROSFORGE_WSL_DISTRO").ok();
+        let prev_xdg = std::env::var("XDG_CONFIG_HOME").ok();
+
+        std::env::remove_var("ROSFORGE_WSL_DISTRO");
+        let mut s = Settings::default();
+        assert_eq!(s.effective_wsl_distro(), DEFAULT_WSL_DISTRO);
+
+        s.wsl_distro = Some("   ".to_string());
+        std::env::set_var("ROSFORGE_WSL_DISTRO", "Ubuntu-24.04-Env");
+        assert_eq!(s.effective_wsl_distro(), "Ubuntu-24.04-Env");
+
+        s.wsl_distro = Some("Custom-Jazzy".to_string());
+        assert_eq!(s.effective_wsl_distro(), "Custom-Jazzy");
+
+        std::env::set_var("XDG_CONFIG_HOME", "/tmp/rosforge_xdg_cfg");
+        assert_eq!(
+            default_settings_path().expect("xdg path"),
+            PathBuf::from("/tmp/rosforge_xdg_cfg/rosforge/settings.json")
+        );
+
+        match prev_wsl {
+            Some(v) => std::env::set_var("ROSFORGE_WSL_DISTRO", v),
+            None => std::env::remove_var("ROSFORGE_WSL_DISTRO"),
+        }
+        match prev_xdg {
+            Some(v) => std::env::set_var("XDG_CONFIG_HOME", v),
+            None => std::env::remove_var("XDG_CONFIG_HOME"),
+        }
+    }
 }

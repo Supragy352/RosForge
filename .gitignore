@@ -23,6 +23,8 @@ Thumbs.db
 
 # Local test artifacts
 coverage/
+__pycache__/
+*.py[cod]
 
 # Local WSL2 VM disk
 wsl-ubuntu-24.04/

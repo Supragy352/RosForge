@@ -22,13 +22,13 @@ function AnsiLine({ entry }: { entry: StreamLine }) {
   const segments = useMemo(() => parseAnsi(entry.line), [entry.line]);
   const fallbackColor =
     entry.stream === "system"
-      ? "text-sky-400"
+      ? "text-[#71a8ff]"
       : entry.stream === "stderr"
-        ? "text-rose-300/90"
-        : "text-slate-700 dark:text-slate-200";
+        ? "text-[#ff7b86]"
+        : "text-[var(--bl-text)]";
 
   return (
-    <div className={`whitespace-pre-wrap break-all leading-relaxed ${fallbackColor}`}>
+    <div className={`whitespace-pre-wrap break-all leading-[1.45] ${fallbackColor}`}>
       {segments.map((seg, idx) => (
         <span key={idx} className={seg.className}>
           {seg.text}
@@ -105,13 +105,11 @@ export function BottomPanel() {
     });
   }, [activeRun, nodeFilter, levelFilter]);
 
-  // Reset per-tab filters when switching run tabs
   useEffect(() => {
     setNodeFilter("ALL");
     setLevelFilter("ALL");
   }, [activeRun?.runId]);
 
-  // Auto-scroll streaming logs
   useEffect(() => {
     if (!bottomPanelOpen) return;
     if (bottomTab === "build" || bottomTab === "run") {
@@ -158,37 +156,45 @@ export function BottomPanel() {
     }
   };
 
-  const tabClass = (active: boolean) =>
-    `inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium ${
+  const tabClass = (active: boolean, pos: "first" | "mid" | "last") => {
+    const rounding =
+      pos === "first"
+        ? "rounded-l-[3px]"
+        : pos === "last"
+          ? "rounded-r-[3px] border-l-0"
+          : "border-l-0";
+    return `inline-flex h-[20px] items-center gap-1.5 border border-[var(--bl-btn-border)] px-2.5 text-[11px] font-medium transition-colors ${rounding} ${
       active && bottomPanelOpen
-        ? "bg-slate-200 text-slate-900 dark:bg-slate-800 dark:text-slate-100"
-        : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+        ? "bg-[var(--bl-accent)] text-white"
+        : "bg-[var(--bl-btn-bg)] text-[var(--bl-text-muted)] hover:bg-[var(--bl-btn-hover)] hover:text-[var(--bl-text-hi)]"
     }`;
+  };
 
   return (
     <section
-      className={`flex shrink-0 flex-col border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 ${
-        bottomPanelOpen ? "h-56" : "h-9"
+      className={`bl-area flex shrink-0 flex-col ${
+        bottomPanelOpen ? "h-52" : "h-[28px]"
       }`}
     >
-      <div className="flex h-9 shrink-0 items-center justify-between border-b border-slate-200 px-3 dark:border-slate-800">
-        <div className="flex items-center gap-1">
+      {/* Blender Console / Info Area Header */}
+      <div className="bl-area-header flex shrink-0 items-center justify-between px-2">
+        <div className="inline-flex items-center">
           <button
             type="button"
             onClick={() => {
               setBottomPanelOpen(true);
               setBottomTab("problems");
             }}
-            className={tabClass(bottomTab === "problems")}
+            className={tabClass(bottomTab === "problems", "first")}
           >
-            Problems
+            <span>Problems</span>
             {errorCount > 0 && (
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-500/20 px-1.5 text-[10px] font-bold text-rose-500">
+              <span className="rounded-[2px] bg-[#b83244] px-1 font-mono text-[9.5px] font-bold text-white">
                 {errorCount}
               </span>
             )}
             {warningCount > 0 && (
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/20 px-1.5 text-[10px] font-bold text-amber-500">
+              <span className="rounded-[2px] bg-[#a36b16] px-1 font-mono text-[9.5px] font-bold text-white">
                 {warningCount}
               </span>
             )}
@@ -200,20 +206,20 @@ export function BottomPanel() {
               setBottomPanelOpen(true);
               setBottomTab("build");
             }}
-            className={tabClass(bottomTab === "build")}
+            className={tabClass(bottomTab === "build", "mid")}
           >
             <Hammer className="h-3 w-3" />
-            Build
+            <span>Build</span>
             {building ? (
-              <span className="h-2 w-2 animate-pulse rounded-full bg-sky-400" />
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#ffa028]" />
             ) : lastBuild ? (
               <span
-                className={`h-2 w-2 rounded-full ${
+                className={`h-1.5 w-1.5 rounded-full ${
                   lastBuild.success
-                    ? "bg-emerald-400"
+                    ? "bg-[#78f244]"
                     : lastBuild.cancelled
-                      ? "bg-amber-400"
-                      : "bg-rose-500"
+                      ? "bg-[#ffa028]"
+                      : "bg-[#ff4d64]"
                 }`}
               />
             ) : null}
@@ -225,13 +231,12 @@ export function BottomPanel() {
               setBottomPanelOpen(true);
               setBottomTab("run");
             }}
-            className={tabClass(bottomTab === "run")}
+            className={tabClass(bottomTab === "run", "mid")}
           >
             <Play className="h-3 w-3" />
-            Run
+            <span>Run</span>
             {activeRunningCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-1.5 text-[10px] font-bold text-emerald-400">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+              <span className="rounded-[2px] bg-[#2e6b31] px-1 font-mono text-[9.5px] font-bold text-[#78f244]">
                 {activeRunningCount}
               </span>
             )}
@@ -243,14 +248,13 @@ export function BottomPanel() {
               setBottomPanelOpen(true);
               setBottomTab("output");
             }}
-            className={tabClass(bottomTab === "output")}
+            className={tabClass(bottomTab === "output", "last")}
           >
             <Terminal className="h-3 w-3" />
-            Output
+            <span>Info</span>
           </button>
         </div>
 
-        {/* Context actions on right side of bottom tab bar */}
         <div className="flex items-center gap-1.5">
           {bottomPanelOpen && bottomTab === "build" && (
             <>
@@ -258,7 +262,7 @@ export function BottomPanel() {
                 <button
                   type="button"
                   onClick={() => void cancelBuild()}
-                  className="inline-flex items-center gap-1 rounded bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-400 hover:bg-rose-500/25"
+                  className="bl-btn !h-[20px] !border-[#9e3340] !bg-[#4f1f26] !text-[#ff9aa3]"
                 >
                   <Square className="h-2.5 w-2.5 fill-current" />
                   Cancel (SIGINT)
@@ -269,7 +273,7 @@ export function BottomPanel() {
                   type="button"
                   onClick={clearBuildLogs}
                   title="Clear build log"
-                  className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="bl-btn !h-[20px] !px-1.5"
                 >
                   <Trash2 className="h-3 w-3" />
                 </button>
@@ -278,13 +282,13 @@ export function BottomPanel() {
           )}
 
           {bottomPanelOpen && bottomTab === "run" && activeRun && (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               {availableNodePrefixes.length > 0 && (
                 <select
                   value={nodeFilter}
                   onChange={(e) => setNodeFilter(e.target.value)}
                   title="Filter by node prefix"
-                  className="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
+                  className="bl-input !h-[20px] !w-auto !py-0 font-mono !text-[10px]"
                 >
                   <option value="ALL">All nodes</option>
                   {availableNodePrefixes.map((p) => (
@@ -298,7 +302,7 @@ export function BottomPanel() {
                 value={levelFilter}
                 onChange={(e) => setLevelFilter(e.target.value)}
                 title="Filter by ROS log level"
-                className="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
+                className="bl-input !h-[20px] !w-auto !py-0 font-mono !text-[10px]"
               >
                 {LOG_LEVELS.map((lvl) => (
                   <option key={lvl} value={lvl}>
@@ -311,7 +315,7 @@ export function BottomPanel() {
                 <button
                   type="button"
                   onClick={() => void stopRun(activeRun.runId)}
-                  className="inline-flex items-center gap-1 rounded bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-400 hover:bg-rose-500/25"
+                  className="bl-btn !h-[20px] !border-[#9e3340] !bg-[#4f1f26] !text-[#ff9aa3]"
                 >
                   <Square className="h-2.5 w-2.5 fill-current" />
                   Stop
@@ -322,7 +326,7 @@ export function BottomPanel() {
                 disabled={building}
                 onClick={() => void restartRun(activeRun.runId)}
                 title="Restart this run"
-                className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="bl-btn !h-[20px]"
               >
                 <RotateCcw className="h-2.5 w-2.5" />
                 Restart
@@ -331,7 +335,7 @@ export function BottomPanel() {
                 type="button"
                 onClick={() => clearRunLogs(activeRun.runId)}
                 title="Clear run output"
-                className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="bl-btn !h-[20px] !px-1.5"
               >
                 <Trash2 className="h-3 w-3" />
               </button>
@@ -341,30 +345,30 @@ export function BottomPanel() {
           <button
             type="button"
             onClick={() => setBottomPanelOpen(!bottomPanelOpen)}
-            title={bottomPanelOpen ? "Collapse panel" : "Expand panel"}
-            className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            title={bottomPanelOpen ? "Collapse console" : "Expand console"}
+            className="bl-btn !h-[20px] !px-1.5"
           >
             {bottomPanelOpen ? (
-              <ChevronDown className="h-3.5 w-3.5" />
+              <ChevronDown className="h-3 w-3" />
             ) : (
-              <ChevronUp className="h-3.5 w-3.5" />
+              <ChevronUp className="h-3 w-3" />
             )}
           </button>
         </div>
       </div>
 
-      {/* Per-run sub-tabs strip when on Run tab */}
+      {/* Per-run session tabs */}
       {bottomPanelOpen && bottomTab === "run" && runs.length > 0 && (
-        <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 px-3 py-1 dark:border-slate-800 dark:bg-slate-950/60">
+        <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--bl-border-hard)] bg-[var(--bl-panel-bg)] px-2 py-1">
           {runs.map((session) => {
             const isActive = activeRun?.runId === session.runId;
             return (
               <div
                 key={session.runId}
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] ${
+                className={`inline-flex h-[20px] items-center gap-1.5 rounded-[3px] border px-2 text-[10.5px] ${
                   isActive
-                    ? "border-sky-500/50 bg-sky-500/10 text-slate-900 dark:text-slate-100"
-                    : "border-transparent text-slate-500 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
+                    ? "border-[var(--bl-accent)] bg-[var(--bl-accent)]/25 text-[var(--bl-text-hi)]"
+                    : "border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] text-[var(--bl-text-muted)]"
                 }`}
               >
                 <button
@@ -375,19 +379,21 @@ export function BottomPanel() {
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
                       session.status === "running"
-                        ? "animate-pulse bg-emerald-400"
+                        ? "animate-pulse bg-[#78f244]"
                         : session.status === "failed"
-                          ? "bg-rose-500"
-                          : "bg-slate-400"
+                          ? "bg-[#ff4d64]"
+                          : "bg-[#808080]"
                     }`}
                   />
-                  <span className="max-w-[180px] truncate font-mono">{session.label}</span>
+                  <span className="max-w-[180px] truncate font-mono">
+                    {session.label}
+                  </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => closeRunTab(session.runId)}
                   title="Close run tab"
-                  className="rounded p-0.5 text-slate-400 hover:text-slate-200"
+                  className="rounded-[2px] p-0.5 opacity-65 hover:opacity-100"
                 >
                   <X className="h-2.5 w-2.5" />
                 </button>
@@ -400,36 +406,37 @@ export function BottomPanel() {
       {bottomPanelOpen && (
         <div
           ref={scrollRef}
-          className="min-h-0 flex-1 overflow-y-auto px-2 py-1.5 text-xs"
+          style={{ backgroundColor: "var(--bl-console-bg)" }}
+          className="min-h-0 flex-1 overflow-y-auto px-2 py-1.5 text-[11px]"
         >
           {bottomTab === "problems" ? (
             allDiagnostics.length === 0 ? (
-              <div className="px-2 py-3 text-slate-500">
-                No problems detected in workspace.
+              <div className="px-2 py-2 font-mono text-[11px] text-[var(--bl-text-dim)]">
+                0 diagnostics in workspace.
               </div>
             ) : (
-              <div className="space-y-0.5">
+              <div className="space-y-[1px]">
                 {allDiagnostics.map((d, idx) => (
                   <button
                     key={`${d.targetId ?? d.file ?? "global"}-${idx}`}
                     type="button"
                     onClick={() => selectDiagnosticTarget(d.targetId, d.file, d.line)}
-                    className="flex w-full items-start justify-between gap-2 rounded px-2 py-1 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="flex w-full items-start justify-between gap-2 rounded-[2px] px-2 py-1 text-left hover:bg-white/[0.05]"
                   >
                     <div className="flex min-w-0 items-start gap-2">
                       {d.severity === "error" ? (
-                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
+                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#ff596c]" />
                       ) : d.severity === "warning" ? (
-                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#ffb84d]" />
                       ) : (
-                        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" />
+                        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#70b2ff]" />
                       )}
-                      <span className="break-words text-slate-800 dark:text-slate-200">
+                      <span className="break-words text-[var(--bl-text)]">
                         {d.message}
                       </span>
                     </div>
                     {d.file && (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[10px] text-sky-600 dark:bg-slate-800 dark:text-sky-300">
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-[2px] border border-[var(--bl-input-border)] bg-[var(--bl-panel-bg)] px-1.5 py-[1px] font-mono text-[10px] text-[#70b2ff]">
                         {d.file.split(/[\\/]/).pop()}
                         {d.line ? `:${d.line}` : ""}
                         <ExternalLink className="h-2.5 w-2.5" />
@@ -441,11 +448,11 @@ export function BottomPanel() {
             )
           ) : bottomTab === "build" ? (
             buildLines.length === 0 ? (
-              <div className="px-2 py-3 font-mono text-slate-500">
-                Click Build (Ctrl+B) to run colcon build --symlink-install.
+              <div className="px-2 py-2 font-mono text-[var(--bl-text-dim)]">
+                Ready — press Ctrl+B or click Build to run colcon build --symlink-install.
               </div>
             ) : (
-              <div className="space-y-0.5 px-2 font-mono text-[11px]">
+              <div className="space-y-[1px] px-1.5 font-mono text-[11px]">
                 {buildLines.map((entry) => (
                   <AnsiLine key={entry.id} entry={entry} />
                 ))}
@@ -453,36 +460,38 @@ export function BottomPanel() {
             )
           ) : bottomTab === "run" ? (
             !activeRun ? (
-              <div className="px-2 py-3 font-mono text-slate-500">
-                Click Run (F5) or right-click a node on the canvas to launch ROS 2 nodes.
+              <div className="px-2 py-2 font-mono text-[var(--bl-text-dim)]">
+                No active run session — press F5 or right-click a node to run.
               </div>
             ) : filteredRunLines.length === 0 ? (
-              <div className="px-2 py-3 font-mono text-slate-500">
-                Waiting for output…
+              <div className="px-2 py-2 font-mono text-[var(--bl-text-dim)]">
+                Waiting for ROS 2 process stdout/stderr…
               </div>
             ) : (
-              <div className="space-y-0.5 px-2 font-mono text-[11px]">
+              <div className="space-y-[1px] px-1.5 font-mono text-[11px]">
                 {filteredRunLines.map((entry) => (
                   <AnsiLine key={entry.id} entry={entry} />
                 ))}
               </div>
             )
           ) : outputLog.length === 0 ? (
-            <div className="px-2 py-3 font-mono text-slate-500">
-              No output messages yet.
+            <div className="px-2 py-2 font-mono text-[var(--bl-text-dim)]">
+              No info log entries.
             </div>
           ) : (
-            <div className="space-y-0.5 font-mono text-[11px]">
+            <div className="space-y-[1px] font-mono text-[11px]">
               {outputLog.map((entry) => (
-                <div key={entry.id} className="flex gap-2 px-2 py-0.5">
-                  <span className="shrink-0 text-slate-500">[{entry.ts}]</span>
+                <div key={entry.id} className="flex gap-2 px-1.5 py-[1px]">
+                  <span className="shrink-0 text-[var(--bl-text-dim)]">
+                    [{entry.ts}]
+                  </span>
                   <span
                     className={
                       entry.level === "error"
-                        ? "text-rose-400"
+                        ? "text-[#ff596c]"
                         : entry.level === "warn"
-                          ? "text-amber-400"
-                          : "text-slate-700 dark:text-slate-300"
+                          ? "text-[#ffb84d]"
+                          : "text-[var(--bl-text)]"
                     }
                   >
                     {entry.text}

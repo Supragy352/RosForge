@@ -88,6 +88,7 @@ setup(
 
 === src/talker_listener_py/talker_listener_py/listener.py ===
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from std_msgs.msg import String
 
@@ -116,7 +117,7 @@ def main(args=None):
     node = ListenerNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()
@@ -128,6 +129,7 @@ if __name__ == '__main__':
 
 === src/talker_listener_py/talker_listener_py/talker.py ===
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from std_msgs.msg import String
 
@@ -158,7 +160,7 @@ def main(args=None):
     node = TalkerNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

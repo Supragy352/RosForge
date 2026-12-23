@@ -52,6 +52,7 @@ def generate_launch_description():
 
 === src/service_pair_py/service_pair_py/adder_client.py ===
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from example_interfaces.srv import AddTwoInts
 
@@ -75,7 +76,7 @@ def main(args=None):
     node = AdderClient()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()
@@ -87,6 +88,7 @@ if __name__ == '__main__':
 
 === src/service_pair_py/service_pair_py/adder_server.py ===
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from example_interfaces.srv import AddTwoInts
 
@@ -116,7 +118,7 @@ def main(args=None):
     node = AdderServer()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

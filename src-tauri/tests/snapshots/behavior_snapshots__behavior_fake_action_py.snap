@@ -5,6 +5,7 @@ expression: "render_node_source(&fake_action_fixture(PackageLang::Python))"
 === src/beh_fake_action_py/beh_fake_action_py/fake_act_node.py ===
 import time
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from action_tutorials_interfaces.action import Fibonacci
@@ -69,7 +70,7 @@ def main(args=None):
     node = FakeActNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

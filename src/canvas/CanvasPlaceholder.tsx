@@ -23,156 +23,147 @@ export function CanvasPlaceholder() {
   const [pingInput, setPingInput] = useState("hello rosforge");
 
   return (
-    <div className="relative flex flex-1 flex-col overflow-auto bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:20px_20px] p-6 dark:bg-[radial-gradient(#1e293b_1px,transparent_1px)]">
-      <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-6">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 text-xs font-medium text-sky-600 dark:text-sky-300">
-            Milestone M0 — Scaffolding Ready
+    <div
+      style={{ backgroundColor: "var(--bl-canvas-bg)" }}
+      className="relative flex flex-1 flex-col overflow-auto p-6"
+    >
+      <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-4">
+        <div className="space-y-1">
+          <div className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--bl-text-dim)]">
+            RosForge Diagnostics Shell
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            RosForge Workspace Shell
+          <h1 className="text-[16px] font-semibold text-[var(--bl-text-hi)]">
+            Workspace Environment & IPC Status
           </h1>
-          <p className="max-w-2xl text-sm text-slate-600 dark:text-slate-400">
-            Tauri 2 + React + TypeScript + Specta bindings + Settings store + ROS 2
-            environment wrapper are wired up. The interactive React Flow graph canvas
-            and package generator arrive in M1.
-          </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {/* F0.2 Ping / Specta Card */}
-          <section className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white/95 p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/95">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <section className="bl-subpanel flex flex-col justify-between p-3">
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  <Cpu className="h-3.5 w-3.5 text-sky-500" />
-                  Backend IPC (F0.2)
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--bl-text)]">
+                  <Cpu className="h-3.5 w-3.5 text-[#70b2ff]" />
+                  Backend IPC
                 </span>
                 {pingResult?.ok ? (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[#78f244]" />
                 ) : (
-                  <XCircle className="h-4 w-4 text-slate-400" />
+                  <XCircle className="h-3.5 w-3.5 text-[var(--bl-text-dim)]" />
                 )}
               </div>
 
-              <div className="rounded-lg bg-slate-100 px-3 py-2 font-mono text-xs text-slate-800 dark:bg-slate-950 dark:text-slate-200">
+              <div className="rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] px-2.5 py-1.5 font-mono text-[11px]">
                 {pingResult ? (
                   <div className="space-y-0.5">
                     <div>reply: {pingResult.reply}</div>
-                    <div className="text-slate-500">
+                    <div className="text-[var(--bl-text-dim)]">
                       v{pingResult.appVersion} · {pingResult.platform}
                     </div>
                   </div>
                 ) : (
-                  <span className="text-slate-500">No response yet</span>
+                  <span className="text-[var(--bl-text-dim)]">No response yet</span>
                 )}
               </div>
             </div>
 
-            <div className="mt-4 flex gap-2">
+            <div className="mt-3 flex gap-1.5">
               <input
                 type="text"
                 value={pingInput}
                 onChange={(e) => setPingInput(e.target.value)}
                 placeholder="Ping message"
-                className="min-w-0 flex-1 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="bl-input min-w-0 flex-1"
               />
               <button
                 type="button"
                 onClick={() => void runPing(pingInput)}
                 disabled={pinging}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+                className="bl-btn-primary shrink-0"
               >
-                <Activity className={`h-3.5 w-3.5 ${pinging ? "animate-pulse" : ""}`} />
+                <Activity className="h-3 w-3" />
                 Ping
               </button>
             </div>
           </section>
 
-          {/* F0.4 ROS Env Card */}
-          <section className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white/95 p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/95">
+          <section className="bl-subpanel flex flex-col justify-between p-3">
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  <Terminal className="h-3.5 w-3.5 text-emerald-500" />
-                  ROS 2 Env (F0.4)
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--bl-text)]">
+                  <Terminal className="h-3.5 w-3.5 text-[#63c763]" />
+                  ROS 2 Environment
                 </span>
                 {rosHealth?.available ? (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[#78f244]" />
                 ) : (
-                  <XCircle className="h-4 w-4 text-amber-500" />
+                  <XCircle className="h-3.5 w-3.5 text-[#ffa028]" />
                 )}
               </div>
 
-              <div className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
-                <div className="font-medium">
-                  {rosHealth ? rosHealth.message : "Checking ROS 2…"}
-                </div>
-                <div className="truncate font-mono text-[11px] text-slate-500">
+              <div className="space-y-1 text-[11px]">
+                <div>{rosHealth ? rosHealth.message : "Checking ROS 2…"}</div>
+                <div className="truncate font-mono text-[10px] text-[var(--bl-text-dim)]">
                   {settings.rosSetupPath}
                 </div>
-                <div className="font-mono text-[11px] text-slate-500">
-                  ROS_DOMAIN_ID={settings.rosDomainId}
-                  {rosHealth?.rosDistro ? ` · distro=${rosHealth.rosDistro}` : ""}
+                <div className="font-mono text-[10px] text-[var(--bl-text-dim)]">
+                  DOMAIN_ID={settings.rosDomainId}
+                  {rosHealth?.rosDistro ? ` · ${rosHealth.rosDistro}` : ""}
                 </div>
               </div>
             </div>
 
-            <div className="mt-4">
+            <div className="mt-3">
               <button
                 type="button"
                 onClick={() => void refreshRosHealth()}
                 disabled={checkingHealth}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="bl-btn w-full"
               >
                 <RefreshCw
-                  className={`h-3.5 w-3.5 ${checkingHealth ? "animate-spin" : ""}`}
+                  className={`h-3 w-3 ${checkingHealth ? "animate-spin" : ""}`}
                 />
-                Re-check `ros2 --help`
+                Re-check ros2 --help
               </button>
             </div>
           </section>
 
-          {/* F0.3 Settings Card */}
-          <section className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white/95 p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/95">
+          <section className="bl-subpanel flex flex-col justify-between p-3">
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  <SettingsIcon className="h-3.5 w-3.5 text-indigo-400" />
-                  Settings Store (F0.3)
-                </span>
-              </div>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--bl-text)]">
+                <SettingsIcon className="h-3.5 w-3.5 text-[#ed9e5c]" />
+                Preferences Store
+              </span>
 
-              <dl className="space-y-1 text-xs">
+              <dl className="space-y-1 text-[11px]">
                 <div className="flex justify-between gap-2">
-                  <dt className="text-slate-500">Editor:</dt>
-                  <dd className="truncate font-mono text-slate-800 dark:text-slate-200">
+                  <dt className="text-[var(--bl-text-dim)]">Editor:</dt>
+                  <dd className="truncate font-mono">
                     {settings.externalEditorCommand}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <dt className="text-slate-500">Workspace:</dt>
-                  <dd className="truncate font-mono text-slate-800 dark:text-slate-200">
-                    {settings.defaultWorkspace ?? "(not set)"}
+                  <dt className="text-[var(--bl-text-dim)]">Workspace:</dt>
+                  <dd className="truncate font-mono">
+                    {settings.defaultWorkspace ?? "(unset)"}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <dt className="text-slate-500">Maintainer:</dt>
-                  <dd className="truncate text-slate-800 dark:text-slate-200">
-                    {settings.defaultMaintainerName || "(not set)"}
+                  <dt className="text-[var(--bl-text-dim)]">Maintainer:</dt>
+                  <dd className="truncate">
+                    {settings.defaultMaintainerName || "(unset)"}
                   </dd>
                 </div>
               </dl>
             </div>
 
-            <div className="mt-4">
+            <div className="mt-3">
               <button
                 type="button"
                 onClick={() => setSettingsOpen(true)}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="bl-btn w-full"
               >
-                <SettingsIcon className="h-3.5 w-3.5" />
-                Edit Settings
+                <SettingsIcon className="h-3 w-3" />
+                Open Preferences
               </button>
             </div>
           </section>

@@ -1,0 +1,12 @@
+{
+  "post-completion-tests": {
+    "enabled": true,
+    "Stop": [
+      {
+        "type": "command",
+        "command": "../scripts/post_completion_hook.sh",
+        "timeout": 300
+      }
+    ]
+  }
+}

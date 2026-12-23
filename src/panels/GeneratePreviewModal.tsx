@@ -5,7 +5,6 @@ import {
   FileCode2,
   FileDiff,
   FilePlus2,
-  Sparkles,
   X,
 } from "lucide-react";
 import type { FileChangeStatus, FileResolution } from "../bindings";
@@ -13,24 +12,12 @@ import { useProjectStore } from "../store/useProjectStore";
 
 const STATUS_META: Record<
   FileChangeStatus,
-  { label: string; badgeClass: string }
+  { label: string; color: string }
 > = {
-  created: {
-    label: "New",
-    badgeClass: "bg-emerald-500/15 text-emerald-500 border-emerald-500/30",
-  },
-  modified: {
-    label: "Modified",
-    badgeClass: "bg-sky-500/15 text-sky-400 border-sky-500/30",
-  },
-  unchanged: {
-    label: "Unchanged",
-    badgeClass: "bg-slate-500/15 text-slate-400 border-slate-500/30",
-  },
-  modified_outside_regions: {
-    label: "Hand-edited!",
-    badgeClass: "bg-amber-500/20 text-amber-400 border-amber-500/40",
-  },
+  created: { label: "NEW", color: "#78f244" },
+  modified: { label: "MOD", color: "#70b2ff" },
+  unchanged: { label: "SYNC", color: "#808080" },
+  modified_outside_regions: { label: "HAND-EDITED", color: "#ffa028" },
 };
 
 export function GeneratePreviewModal() {
@@ -42,7 +29,9 @@ export function GeneratePreviewModal() {
 
   const [selectedPath, setSelectedPath] = useState<string>("");
   const [viewMode, setViewMode] = useState<"diff" | "full">("diff");
-  const [resolutions, setResolutions] = useState<Record<string, FileResolution>>({});
+  const [resolutions, setResolutions] = useState<Record<string, FileResolution>>(
+    {}
+  );
 
   useEffect(() => {
     if (!open || !preview) return;
@@ -61,7 +50,9 @@ export function GeneratePreviewModal() {
   }, [open, preview]);
 
   const activeFile = useMemo(
-    () => preview?.files.find((f) => f.relPath === selectedPath) ?? preview?.files[0],
+    () =>
+      preview?.files.find((f) => f.relPath === selectedPath) ??
+      preview?.files[0],
     [preview, selectedPath]
   );
 
@@ -70,50 +61,51 @@ export function GeneratePreviewModal() {
   const handEditedCount = preview.files.filter(
     (f) => f.status === "modified_outside_regions"
   ).length;
-  const changedCount = preview.files.filter((f) => f.status !== "unchanged").length;
+  const changedCount = preview.files.filter(
+    (f) => f.status !== "unchanged"
+  ).length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
       <div
         role="dialog"
         aria-modal="true"
-        className="flex h-[82vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+        className="bl-menu flex h-[82vh] w-full max-w-5xl flex-col overflow-hidden"
       >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3 dark:border-slate-800">
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-semibold">
-              <Sparkles className="h-4 w-4 text-sky-400" />
+        <div className="bl-area-header flex shrink-0 items-center justify-between px-3.5">
+          <div className="flex items-center gap-2.5">
+            <FileCode2 className="h-3.5 w-3.5 text-[#70b2ff]" />
+            <span className="text-[12px] font-semibold text-[var(--bl-text-hi)]">
               Generate Packages Preview
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            </span>
+            <span className="font-mono text-[10.5px] text-[var(--bl-text-muted)]">
               {preview.files.length} files · {changedCount} changed
-              {handEditedCount > 0 ? ` · ${handEditedCount} modified outside regions` : ""}
-            </p>
+              {handEditedCount > 0
+                ? ` · ${handEditedCount} modified outside regions`
+                : ""}
+            </span>
           </div>
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="rounded-md p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="bl-btn !h-[20px] !px-1.5"
           >
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        {/* Validation Error Banner (F1.21) */}
         {preview.hasErrors && (
-          <div className="flex items-center gap-2 border-b border-rose-500/40 bg-rose-500/10 px-5 py-2.5 text-xs text-rose-500">
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            Generation is blocked while validation errors exist. Fix errors in the Problems
-            panel first.
+          <div className="flex items-center gap-2 border-b border-[#9e3340] bg-[#4a1c23] px-4 py-2 text-[11px] text-[#ff9aa3]">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            Generation is blocked while validation errors exist. Fix errors in the
+            Problems panel first.
           </div>
         )}
 
-        {/* Body */}
         <div className="flex min-h-0 flex-1">
-          {/* File Tree */}
-          <div className="w-72 shrink-0 overflow-y-auto border-r border-slate-200 p-2 dark:border-slate-800">
-            <div className="space-y-1">
+          {/* Left File Tree */}
+          <div className="w-72 shrink-0 overflow-y-auto border-r border-[var(--bl-border-hard)] bg-[var(--bl-input-bg)] p-1.5">
+            <div className="space-y-[2px]">
               {preview.files.map((f) => {
                 const meta = STATUS_META[f.status];
                 const isSelected = activeFile?.relPath === f.relPath;
@@ -122,33 +114,33 @@ export function GeneratePreviewModal() {
                     key={f.relPath}
                     type="button"
                     onClick={() => setSelectedPath(f.relPath)}
-                    className={`flex w-full flex-col gap-1 rounded-lg px-2.5 py-2 text-left text-xs transition ${
+                    className={`flex w-full flex-col gap-0.5 rounded-[3px] px-2 py-1.5 text-left text-[11px] ${
                       isSelected
-                        ? "bg-sky-500/15 text-sky-300 ring-1 ring-sky-500/40"
-                        : "hover:bg-slate-100 dark:hover:bg-slate-800/70"
+                        ? "bg-[var(--bl-accent)] text-white"
+                        : "text-[var(--bl-text)] hover:bg-white/[0.05]"
                     }`}
                   >
                     <div className="flex items-center gap-1.5">
                       {f.status === "created" ? (
-                        <FilePlus2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                        <FilePlus2 className="h-3 w-3 shrink-0 text-[#78f244]" />
                       ) : f.status === "modified_outside_regions" ? (
-                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                        <AlertTriangle className="h-3 w-3 shrink-0 text-[#ffa028]" />
                       ) : f.status === "modified" ? (
-                        <FileDiff className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                        <FileDiff className="h-3 w-3 shrink-0 text-[#70b2ff]" />
                       ) : (
-                        <FileCode2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                        <FileCode2 className="h-3 w-3 shrink-0 opacity-65" />
                       )}
-                      <span className="truncate font-mono text-[11px]">{f.relPath}</span>
+                      <span className="truncate font-mono text-[10.5px]">
+                        {f.relPath}
+                      </span>
                     </div>
-                    <div className="flex items-center justify-between pl-5">
-                      <span
-                        className={`rounded border px-1.5 py-0.2 text-[10px] font-medium ${meta.badgeClass}`}
-                      >
+                    <div className="flex items-center justify-between pl-4 font-mono text-[9px]">
+                      <span style={{ color: isSelected ? "#ffffff" : meta.color }}>
                         {meta.label}
                       </span>
                       {f.status === "modified_outside_regions" && (
-                        <span className="font-mono text-[10px] text-amber-400">
-                          {resolutions[f.relPath] ?? "skip"}
+                        <span className="opacity-85">
+                          [{resolutions[f.relPath] ?? "skip"}]
                         </span>
                       )}
                     </div>
@@ -158,28 +150,29 @@ export function GeneratePreviewModal() {
             </div>
           </div>
 
-          {/* Diff / Content Viewer */}
+          {/* Right Diff / Source View */}
           <div className="flex min-w-0 flex-1 flex-col">
             {activeFile ? (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-2 dark:border-slate-800">
-                  <span className="truncate font-mono text-xs font-semibold">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--bl-border-hard)] bg-[var(--bl-panel-bg)] px-3 py-1.5">
+                  <span className="truncate font-mono text-[11px] font-medium text-[var(--bl-text-hi)]">
                     {activeFile.relPath}
                   </span>
 
                   <div className="flex items-center gap-2">
                     {activeFile.status === "modified_outside_regions" && (
-                      <div className="flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px]">
-                        <span className="font-medium text-amber-400">Action:</span>
+                      <div className="flex items-center gap-1.5 rounded-[3px] border border-[#9e6514] bg-[#4a300b] px-2 py-0.5 text-[10.5px]">
+                        <span className="text-[#ffd48a]">Action:</span>
                         <select
                           value={resolutions[activeFile.relPath] ?? "skip"}
                           onChange={(e) =>
                             setResolutions((prev) => ({
                               ...prev,
-                              [activeFile.relPath]: e.target.value as FileResolution,
+                              [activeFile.relPath]: e.target
+                                .value as FileResolution,
                             }))
                           }
-                          className="rounded bg-slate-900 px-1.5 py-0.5 text-[11px] text-slate-100 outline-none"
+                          className="bl-input !h-[20px] !w-auto !py-0 !text-[10.5px]"
                         >
                           <option value="skip">Skip this file</option>
                           <option value="overwrite">Overwrite (keep regions)</option>
@@ -192,14 +185,14 @@ export function GeneratePreviewModal() {
                       </div>
                     )}
 
-                    <div className="inline-flex rounded-md border border-slate-300 p-0.5 text-[11px] dark:border-slate-700">
+                    <div className="inline-flex">
                       <button
                         type="button"
                         onClick={() => setViewMode("diff")}
-                        className={`rounded px-2 py-0.5 ${
+                        className={`h-[20px] rounded-l-[3px] border border-[var(--bl-btn-border)] px-2 text-[10.5px] ${
                           viewMode === "diff"
-                            ? "bg-sky-500 font-semibold text-slate-950"
-                            : "text-slate-500"
+                            ? "bg-[var(--bl-accent)] text-white"
+                            : "bg-[var(--bl-btn-bg)] text-[var(--bl-text-muted)]"
                         }`}
                       >
                         Diff
@@ -207,10 +200,10 @@ export function GeneratePreviewModal() {
                       <button
                         type="button"
                         onClick={() => setViewMode("full")}
-                        className={`rounded px-2 py-0.5 ${
+                        className={`h-[20px] rounded-r-[3px] border border-l-0 border-[var(--bl-btn-border)] px-2 text-[10.5px] ${
                           viewMode === "full"
-                            ? "bg-sky-500 font-semibold text-slate-950"
-                            : "text-slate-500"
+                            ? "bg-[var(--bl-accent)] text-white"
+                            : "bg-[var(--bl-btn-bg)] text-[var(--bl-text-muted)]"
                         }`}
                       >
                         Full File
@@ -219,16 +212,20 @@ export function GeneratePreviewModal() {
                   </div>
                 </div>
 
-                <pre className="min-h-0 flex-1 overflow-auto bg-slate-950 p-4 font-mono text-[11.5px] leading-relaxed text-slate-200">
+                <pre
+                  style={{ backgroundColor: "var(--bl-console-bg)" }}
+                  className="min-h-0 flex-1 overflow-auto p-3.5 font-mono text-[11px] leading-[1.5] text-[var(--bl-text)]"
+                >
                   {viewMode === "diff" && activeFile.unifiedDiff
                     ? activeFile.unifiedDiff.split("\n").map((line, idx) => {
-                        const cls = line.startsWith("+") && !line.startsWith("+++")
-                          ? "bg-emerald-500/15 text-emerald-300"
-                          : line.startsWith("-") && !line.startsWith("---")
-                            ? "bg-rose-500/15 text-rose-300"
-                            : line.startsWith("@@")
-                              ? "text-sky-400"
-                              : "text-slate-300";
+                        const cls =
+                          line.startsWith("+") && !line.startsWith("+++")
+                            ? "bg-[#1f3d23] text-[#a6f3a6]"
+                            : line.startsWith("-") && !line.startsWith("---")
+                              ? "bg-[#451d24] text-[#ffadb6]"
+                              : line.startsWith("@@")
+                                ? "text-[#70b2ff]"
+                                : "text-[var(--bl-text)]";
                         return (
                           <div key={idx} className={`px-1 ${cls}`}>
                             {line || " "}
@@ -239,35 +236,36 @@ export function GeneratePreviewModal() {
                 </pre>
               </>
             ) : (
-              <div className="flex flex-1 items-center justify-center text-xs text-slate-500">
+              <div className="flex flex-1 items-center justify-center text-[11px] text-[var(--bl-text-dim)]">
                 No files to generate. Add a package first.
               </div>
             )}
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 dark:border-slate-800">
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-            Protected <code className="font-mono">rosforge:user</code> regions are preserved
-            automatically.
+        <div className="flex items-center justify-between border-t border-[var(--bl-border-hard)] bg-[var(--bl-header-bg)] px-4 py-2">
+          <div className="flex items-center gap-1.5 text-[11px] text-[var(--bl-text-muted)]">
+            <CheckCircle2 className="h-3.5 w-3.5 text-[#78f244]" />
+            Protected <code className="font-mono">rosforge:user</code> regions are
+            preserved across regenerations.
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-1.5">
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="rounded-md border border-slate-300 px-3.5 py-1.5 text-xs font-medium dark:border-slate-700"
+              className="bl-btn !h-[24px] !px-3"
             >
               Cancel
             </button>
             <button
               type="button"
-              disabled={generating || preview.hasErrors || preview.files.length === 0}
+              disabled={
+                generating || preview.hasErrors || preview.files.length === 0
+              }
               onClick={() => void applyGenerate(resolutions)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-sky-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
+              className="bl-btn-primary !h-[24px] !px-3.5"
             >
-              <Sparkles className="h-3.5 w-3.5" />
+              <FileCode2 className="h-3.5 w-3.5" />
               {generating ? "Generating…" : "Generate Files"}
             </button>
           </div>

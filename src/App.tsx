@@ -5,25 +5,24 @@ import {
   ChevronDown,
   ClipboardCopy,
   Cpu,
+  FileCode2,
   FolderOpen,
   Hammer,
   LayoutGrid,
   Loader2,
   Moon,
+  Network,
   Package as PackageIcon,
   Play,
   Redo2,
-  Rocket,
   Save,
   Search,
   Settings as SettingsIcon,
-  Sparkles,
   Square,
   Sun,
   Terminal,
   Trash2,
   Undo2,
-  Workflow,
 } from "lucide-react";
 import { commands } from "./bindings";
 import { GraphCanvas } from "./canvas/GraphCanvas";
@@ -191,7 +190,10 @@ export default function App() {
             dirty: pState.dirty,
             counts: {
               packages: pState.project.packages.length,
-              nodes: pState.project.packages.reduce((acc, p) => acc + p.nodes.length, 0),
+              nodes: pState.project.packages.reduce(
+                (acc, p) => acc + p.nodes.length,
+                0
+              ),
               channels: pState.project.channels.length,
             },
             positions: pState.project.canvas.positions,
@@ -232,7 +234,7 @@ export default function App() {
     try {
       const positions = await computeAutoLayout(project);
       setPositions(positions);
-      appendLog("info", "Applied ELK auto-layout to canvas.");
+      appendLog("info", "Applied ELK auto-layout to node tree.");
     } catch (err) {
       appendLog("error", `Auto-layout failed: ${String(err)}`);
     } finally {
@@ -240,7 +242,6 @@ export default function App() {
     }
   }, [project, setPositions, appendLog]);
 
-  // Global keyboard shortcuts (SPEC §5 & F1.2 / F1.3 / F1.11 + F12 Web Inspector)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
@@ -251,7 +252,6 @@ export default function App() {
         void handleOpenDevtools(true);
         return;
       }
-
       if (mod && key === "s") {
         e.preventDefault();
         void saveNow();
@@ -289,7 +289,12 @@ export default function App() {
       }
       if (e.key === "F5") {
         e.preventDefault();
-        if (project && rosHealth?.available && !building && project.packages.length > 0) {
+        if (
+          project &&
+          rosHealth?.available &&
+          !building &&
+          project.packages.length > 0
+        ) {
           void runWholeProject();
         }
         return;
@@ -301,7 +306,14 @@ export default function App() {
       }
 
       const tag = (document.activeElement as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || mod || !project) {
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        mod ||
+        e.shiftKey ||
+        !project
+      ) {
         return;
       }
       if (key === "n") {
@@ -336,51 +348,56 @@ export default function App() {
   const canRedo = useProjectStore.temporal.getState().futureStates.length > 0;
 
   return (
-    <div className="flex h-full w-full flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      {/* Top Toolbar (F1.4) */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-sky-500 to-emerald-500 text-slate-950">
-              <Workflow className="h-4 w-4" />
-            </div>
-            <span className="text-sm font-bold tracking-tight">RosForge</span>
+    <div
+      style={{ backgroundColor: "var(--bl-wm-gap)", color: "var(--bl-text)" }}
+      className="flex h-full w-full flex-col gap-[2px] p-[2px] select-none"
+    >
+      {/* Blender Top Bar (`30px` dense header) */}
+      <header
+        style={{ backgroundColor: "var(--bl-header-bg)" }}
+        className="flex h-[30px] shrink-0 items-center justify-between gap-2 rounded-[3px] px-2"
+      >
+        <div className="flex min-w-0 items-center gap-1.5">
+          {/* Technical Editor Type Badge */}
+          <div className="flex items-center gap-1.5 pr-1">
+            <span className="flex h-[20px] w-[20px] items-center justify-center rounded-[3px] border border-[var(--bl-btn-border)] bg-[var(--bl-btn-bg)] text-[var(--bl-text-hi)]">
+              <Network className="h-3.5 w-3.5 text-[#ed9e5c]" />
+            </span>
+            <span className="text-[12px] font-semibold tracking-tight text-[var(--bl-text-hi)]">
+              RosForge
+            </span>
           </div>
 
-          <div className="h-4 w-px bg-slate-200 dark:bg-slate-800" />
-
-          {/* Workspace Picker + Save */}
-          <button
-            type="button"
-            onClick={() => setWorkspaceModalOpen(true)}
-            className="inline-flex max-w-[200px] items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
-            title={project ? project.workspacePath : "Open or create workspace"}
-          >
-            <FolderOpen className="h-3.5 w-3.5 shrink-0 text-sky-500" />
-            <span className="truncate">{project ? project.name : "Open Workspace…"}</span>
-            {dirty && (
-              <span
-                title="Unsaved changes"
-                className="h-2 w-2 shrink-0 rounded-full bg-amber-400"
-              />
-            )}
-          </button>
-
-          {project && (
-            <>
+          {/* Joined Workspace + Save Group */}
+          <div className="inline-flex items-center">
+            <button
+              type="button"
+              onClick={() => setWorkspaceModalOpen(true)}
+              title={project ? project.workspacePath : "Open or create workspace"}
+              className={`bl-btn max-w-[190px] ${
+                project ? "!rounded-r-none" : ""
+              }`}
+            >
+              <FolderOpen className="h-3 w-3 shrink-0 text-[#ed9e5c]" />
+              <span className="truncate font-mono text-[11px]">
+                {project ? `${project.name}${dirty ? "*" : ""}` : "Open Workspace…"}
+              </span>
+            </button>
+            {project && (
               <button
                 type="button"
                 disabled={saving || !dirty}
                 onClick={() => void saveNow()}
                 title="Save project (Ctrl+S)"
-                className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="bl-btn !rounded-l-none !border-l-0 !px-1.5"
               >
-                <Save className="h-3.5 w-3.5" />
+                <Save className="h-3 w-3" />
               </button>
+            )}
+          </div>
 
-              <div className="h-4 w-px bg-slate-200 dark:bg-slate-800" />
-
-              {/* Undo / Redo (F1.3) */}
+          {project && (
+            <div className="inline-flex items-center">
               <button
                 type="button"
                 disabled={!canUndo}
@@ -389,9 +406,9 @@ export default function App() {
                   void useProjectStore.getState().runValidation();
                 }}
                 title="Undo (Ctrl+Z)"
-                className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="bl-btn !rounded-r-none !px-1.5"
               >
-                <Undo2 className="h-3.5 w-3.5" />
+                <Undo2 className="h-3 w-3" />
               </button>
               <button
                 type="button"
@@ -401,37 +418,35 @@ export default function App() {
                   void useProjectStore.getState().runValidation();
                 }}
                 title="Redo (Ctrl+Shift+Z)"
-                className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="bl-btn !rounded-none !border-l-0 !px-1.5"
               >
-                <Redo2 className="h-3.5 w-3.5" />
+                <Redo2 className="h-3 w-3" />
               </button>
-
               <button
                 type="button"
                 disabled={layingOut}
                 onClick={() => void handleAutoLayout()}
-                title="Auto-layout graph (ELK)"
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800"
+                title="Auto-layout node tree (ELK)"
+                className="bl-btn !rounded-none !border-l-0"
               >
-                <LayoutGrid className="h-3.5 w-3.5" />
-                Layout
+                <LayoutGrid className="h-3 w-3" />
+                <span>Layout</span>
               </button>
-
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
-                title="Find on canvas (Ctrl+F)"
-                className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                title="Search node tree (Ctrl+F)"
+                className="bl-btn !rounded-l-none !border-l-0 !px-1.5"
               >
-                <Search className="h-3.5 w-3.5" />
+                <Search className="h-3 w-3" />
               </button>
-            </>
+            </div>
           )}
 
-          <div className="hidden h-4 w-px bg-slate-200 dark:bg-slate-800 md:block" />
+          <div className="mx-0.5 h-3.5 w-px bg-black/35" />
 
-          {/* Generate / Build / Run */}
-          <div className="flex items-center gap-1.5">
+          {/* Pipeline Actions: Generate | Build | Run */}
+          <div className="flex items-center gap-1">
             <button
               type="button"
               disabled={!project || errorCount > 0}
@@ -443,13 +458,13 @@ export default function App() {
                     ? `Blocked: fix ${errorCount} validation error(s) first`
                     : "Preview & Generate ROS 2 packages (Ctrl+G)"
               }
-              className="inline-flex items-center gap-1.5 rounded-md bg-sky-500 px-2.5 py-1 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 dark:disabled:bg-slate-800 dark:disabled:text-slate-600"
+              className="bl-btn-primary"
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              Generate
+              <FileCode2 className="h-3 w-3" />
+              <span>Generate</span>
             </button>
 
-            {/* Build Split Button (F2.1 / F2.2) */}
+            {/* Build Split Control */}
             <div ref={buildMenuRef} className="relative inline-flex">
               <button
                 type="button"
@@ -470,20 +485,18 @@ export default function App() {
                         ? "Cancel active colcon build (SIGINT)"
                         : "Build project packages with colcon (Ctrl+B)"
                 }
-                className={`inline-flex items-center gap-1.5 rounded-l-md border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                  building
-                    ? "border-amber-500/60 bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                className={`bl-btn !rounded-r-none ${
+                  building ? "!border-[#d97706] !bg-[#5c3d14] !text-[#ffd599]" : ""
                 }`}
               >
                 {building ? (
                   <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-500" />
+                    <Loader2 className="h-3 w-3 animate-spin" />
                     <span>Cancel</span>
                   </>
                 ) : (
                   <>
-                    <Hammer className="h-3.5 w-3.5 text-amber-500" />
+                    <Hammer className="h-3 w-3 text-[#ed9e5c]" />
                     <span>Build</span>
                   </>
                 )}
@@ -497,13 +510,13 @@ export default function App() {
                 }}
                 aria-label="Build options"
                 title="Build & Clean options"
-                className="inline-flex items-center rounded-r-md border border-l-0 border-slate-200 bg-white px-1.5 py-1 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="bl-btn !rounded-l-none !border-l-0 !px-1"
               >
                 <ChevronDown className="h-3 w-3" />
               </button>
 
               {buildMenuOpen && project && (
-                <div className="absolute left-0 top-full z-50 mt-1.5 w-64 rounded-lg border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                <div className="bl-menu absolute left-0 top-full z-50 mt-1 w-60 p-1">
                   <button
                     type="button"
                     disabled={building}
@@ -511,15 +524,13 @@ export default function App() {
                       setBuildMenuOpen(false);
                       void buildProject("project");
                     }}
-                    className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-800"
+                    className="bl-menu-item"
                   >
                     <span className="inline-flex items-center gap-2">
-                      <Hammer className="h-3.5 w-3.5 text-amber-500" />
+                      <Hammer className="h-3 w-3 text-[#ed9e5c]" />
                       Build Project Packages
                     </span>
-                    <kbd className="rounded border border-slate-300 px-1 py-0.5 font-mono text-[10px] text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                      Ctrl+B
-                    </kbd>
+                    <span className="font-mono text-[10px] opacity-65">Ctrl+B</span>
                   </button>
                   <button
                     type="button"
@@ -528,10 +539,12 @@ export default function App() {
                       setBuildMenuOpen(false);
                       void buildProject("all");
                     }}
-                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-800"
+                    className="bl-menu-item"
                   >
-                    <PackageIcon className="h-3.5 w-3.5 text-sky-500" />
-                    <span>Build All Workspace Packages</span>
+                    <span className="inline-flex items-center gap-2">
+                      <PackageIcon className="h-3 w-3 text-[#70b2ff]" />
+                      Build All Workspace Packages
+                    </span>
                   </button>
 
                   {building && (
@@ -541,14 +554,16 @@ export default function App() {
                         setBuildMenuOpen(false);
                         void cancelBuild();
                       }}
-                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-rose-600 hover:bg-rose-500/10 dark:text-rose-400"
+                      className="bl-menu-item text-[#ff7b86]"
                     >
-                      <Square className="h-3.5 w-3.5" />
-                      <span>Cancel Active Build (SIGINT)</span>
+                      <span className="inline-flex items-center gap-2">
+                        <Square className="h-3 w-3" />
+                        Cancel Active Build (SIGINT)
+                      </span>
                     </button>
                   )}
 
-                  <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+                  <div className="my-1 border-t border-[var(--bl-input-border)]" />
 
                   <button
                     type="button"
@@ -564,10 +579,12 @@ export default function App() {
                         void cleanWorkspace(false);
                       }
                     }}
-                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-slate-700 hover:bg-rose-500/10 hover:text-rose-600 disabled:opacity-40 dark:text-slate-300 dark:hover:text-rose-400"
+                    className="bl-menu-item"
                   >
-                    <Trash2 className="h-3.5 w-3.5 text-rose-500" />
-                    <span>Clean Project Packages…</span>
+                    <span className="inline-flex items-center gap-2">
+                      <Trash2 className="h-3 w-3 text-[#ff7b86]" />
+                      Clean Project Packages…
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -582,16 +599,18 @@ export default function App() {
                         void cleanWorkspace(true);
                       }
                     }}
-                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-rose-600 hover:bg-rose-500/10 disabled:opacity-40 dark:text-rose-400"
+                    className="bl-menu-item"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>Clean Entire Workspace…</span>
+                    <span className="inline-flex items-center gap-2">
+                      <Trash2 className="h-3 w-3 text-[#ff7b86]" />
+                      Clean Entire Workspace…
+                    </span>
                   </button>
                 </div>
               )}
             </div>
 
-            {/* Run Split Button (F2.4 / F2.5 / F2.6) */}
+            {/* Run Split Control */}
             <div ref={runMenuRef} className="relative inline-flex">
               <button
                 type="button"
@@ -613,12 +632,14 @@ export default function App() {
                           ? "Add at least one package to run"
                           : "Run whole project via aggregated launch file (F5)"
                 }
-                className="inline-flex items-center gap-1.5 rounded-l-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-transparent disabled:text-slate-400 dark:text-emerald-300 dark:disabled:border-slate-800 dark:disabled:text-slate-600"
+                className={`bl-btn !rounded-r-none ${
+                  activeRunCount > 0 ? "!border-[#3c7d3e] !bg-[#264a28] !text-[#d9ffd9]" : ""
+                }`}
               >
-                <Play className="h-3.5 w-3.5" />
+                <Play className="h-3 w-3 text-[#78f244]" />
                 <span>Run</span>
                 {activeRunCount > 0 && (
-                  <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-500 px-1 font-mono text-[10px] font-bold text-slate-950">
+                  <span className="rounded-[2px] bg-[#78f244] px-1 font-mono text-[9.5px] font-bold text-[#141414]">
                     {activeRunCount}
                   </span>
                 )}
@@ -632,13 +653,13 @@ export default function App() {
                 }}
                 aria-label="Run targets"
                 title="Choose launch target or single node"
-                className="inline-flex items-center rounded-r-md border border-l-0 border-emerald-500/40 bg-emerald-500/10 px-1.5 py-1 text-emerald-700 hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-transparent disabled:text-slate-400 dark:text-emerald-300 dark:disabled:border-slate-800 dark:disabled:text-slate-600"
+                className="bl-btn !rounded-l-none !border-l-0 !px-1"
               >
                 <ChevronDown className="h-3 w-3" />
               </button>
 
               {runMenuOpen && project && (
-                <div className="absolute left-0 top-full z-50 mt-1.5 max-h-[70vh] w-72 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                <div className="bl-menu absolute left-0 top-full z-50 mt-1 max-h-[70vh] w-68 overflow-y-auto p-1">
                   <button
                     type="button"
                     disabled={building || project.packages.length === 0}
@@ -646,20 +667,18 @@ export default function App() {
                       setRunMenuOpen(false);
                       void runWholeProject();
                     }}
-                    className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-emerald-500/15 dark:text-slate-100"
+                    className="bl-menu-item font-medium"
                   >
                     <span className="inline-flex items-center gap-2">
-                      <Rocket className="h-3.5 w-3.5 text-emerald-500" />
+                      <Play className="h-3 w-3 text-[#78f244]" />
                       Run Whole Project
                     </span>
-                    <kbd className="rounded border border-slate-300 px-1 py-0.5 font-mono text-[10px] text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                      F5
-                    </kbd>
+                    <span className="font-mono text-[10px] opacity-65">F5</span>
                   </button>
 
                   {project.packages.length > 0 && (
                     <>
-                      <div className="mt-1.5 px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      <div className="mt-1 px-2 pb-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-[var(--bl-text-dim)]">
                         Package Launch Files
                       </div>
                       {project.packages.map((pkg) => (
@@ -671,14 +690,14 @@ export default function App() {
                             setRunMenuOpen(false);
                             void runPackageLaunch(pkg);
                           }}
-                          className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-800"
+                          className="bl-menu-item"
                         >
                           <span className="inline-flex min-w-0 items-center gap-2">
-                            <PackageIcon className="h-3.5 w-3.5 shrink-0 text-sky-500" />
+                            <PackageIcon className="h-3 w-3 shrink-0 text-[#70b2ff]" />
                             <span className="truncate font-mono">{pkg.name}</span>
                           </span>
-                          <span className="ml-2 shrink-0 text-[10px] text-slate-400">
-                            {pkg.nodes.length} node{pkg.nodes.length === 1 ? "" : "s"}
+                          <span className="ml-2 shrink-0 font-mono text-[10px] opacity-65">
+                            {pkg.nodes.length}n
                           </span>
                         </button>
                       ))}
@@ -687,7 +706,7 @@ export default function App() {
 
                   {project.packages.some((p) => p.nodes.length > 0) && (
                     <>
-                      <div className="mt-1.5 border-t border-slate-200 px-2.5 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:border-slate-800">
+                      <div className="mt-1 border-t border-[var(--bl-input-border)] px-2 pb-0.5 pt-1 text-[9.5px] font-semibold uppercase tracking-wider text-[var(--bl-text-dim)]">
                         Single Nodes (ros2 run)
                       </div>
                       {project.packages.flatMap((pkg) =>
@@ -700,13 +719,13 @@ export default function App() {
                               setRunMenuOpen(false);
                               void runSingleNode(pkg, node);
                             }}
-                            className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-800"
+                            className="bl-menu-item"
                           >
                             <span className="inline-flex min-w-0 items-center gap-2">
-                              <Cpu className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                              <Cpu className="h-3 w-3 shrink-0 text-[#63c763]" />
                               <span className="truncate font-mono">{node.name}</span>
                             </span>
-                            <span className="ml-2 shrink-0 font-mono text-[10px] text-slate-400">
+                            <span className="ml-2 shrink-0 font-mono text-[10px] opacity-65">
                               {pkg.name}
                             </span>
                           </button>
@@ -715,16 +734,10 @@ export default function App() {
                     </>
                   )}
 
-                  <div className="mt-1.5 flex items-center justify-between border-t border-slate-200 px-2.5 pt-1.5 text-[10px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  <div className="mt-1 flex items-center justify-between border-t border-[var(--bl-input-border)] px-2 py-1 text-[10px] text-[var(--bl-text-muted)]">
                     <span>
                       Build before run:{" "}
-                      <strong
-                        className={
-                          settings.buildBeforeRun
-                            ? "text-emerald-500"
-                            : "text-slate-400"
-                        }
-                      >
+                      <strong className="text-[var(--bl-text-hi)]">
                         {settings.buildBeforeRun ? "ON" : "OFF"}
                       </strong>
                     </span>
@@ -734,9 +747,9 @@ export default function App() {
                         setRunMenuOpen(false);
                         setSettingsOpen(true);
                       }}
-                      className="text-sky-500 hover:underline"
+                      className="text-[#70b2ff] hover:underline"
                     >
-                      Configure
+                      Prefs
                     </button>
                   </div>
                 </div>
@@ -745,119 +758,113 @@ export default function App() {
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs dark:border-slate-800 dark:bg-slate-950">
+        {/* Right Header Cluster: ROS Status + Theme + Inspect + Preferences */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <div className="inline-flex h-[22px] items-center gap-1.5 rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] px-2 font-mono text-[10.5px]">
             <span
-              className={`h-2 w-2 rounded-full ${
+              className={`h-1.5 w-1.5 rounded-full ${
                 rosHealth?.available
-                  ? "bg-emerald-500"
+                  ? "bg-[#78f244]"
                   : rosHealth
-                    ? "bg-amber-500"
-                    : "bg-slate-400"
+                    ? "bg-[#ffa028]"
+                    : "bg-[#808080]"
               }`}
             />
-            <span className="text-slate-700 dark:text-slate-300">
+            <span className="text-[var(--bl-text-muted)]">
               {rosHealth?.available
-                ? `ROS 2 ${rosHealth.rosDistro ?? "OK"}`
+                ? `ros2:${rosHealth.rosDistro ?? "ok"}`
                 : rosHealth
-                  ? "ROS 2 Missing"
-                  : "Checking ROS…"}
+                  ? "ros2:missing"
+                  : "ros2:…"}
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void toggleTheme()}
-            aria-label="Toggle theme"
-            title={`Switch to ${settings.theme === "dark" ? "light" : "dark"} theme`}
-            className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
-          >
-            {settings.theme === "dark" ? (
-              <Sun className="h-4 w-4" />
-            ) : (
-              <Moon className="h-4 w-4" />
-            )}
-          </button>
-
-          <div ref={inspectMenuRef} className="relative">
+          <div className="inline-flex items-center">
             <button
               type="button"
-              onClick={() => setInspectMenuOpen((v) => !v)}
-              aria-label="Inspect & Debug tools"
-              title="Web Inspector (F12) & Copy Debug Snapshot"
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                copiedSnapshot
-                  ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
-                  : "border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800"
-              }`}
+              onClick={() => void toggleTheme()}
+              aria-label="Toggle theme"
+              title={`Switch to ${settings.theme === "dark" ? "light" : "dark"} theme`}
+              className="bl-btn !rounded-r-none !px-1.5"
             >
-              {copiedSnapshot ? (
-                <Check className="h-3.5 w-3.5" />
+              {settings.theme === "dark" ? (
+                <Sun className="h-3 w-3" />
               ) : (
-                <Bug className="h-3.5 w-3.5" />
+                <Moon className="h-3 w-3" />
               )}
-              {copiedSnapshot ? "Copied!" : "Inspect"}
             </button>
 
-            {inspectMenuOpen && (
-              <div className="absolute right-0 top-full z-50 mt-1.5 w-60 rounded-lg border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setInspectMenuOpen(false);
-                    void handleOpenDevtools(false);
-                  }}
-                  className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <Terminal className="h-3.5 w-3.5 text-sky-500" />
-                    Open Web Inspector
-                  </span>
-                  <kbd className="rounded border border-slate-300 px-1 py-0.5 font-mono text-[10px] text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                    F12
-                  </kbd>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setInspectMenuOpen(false);
-                    void handleCopyDebugSnapshot();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  <ClipboardCopy className="h-3.5 w-3.5 text-emerald-500" />
-                  <span>Copy Debug Snapshot (JSON)</span>
-                </button>
-                <div className="mt-1 border-t border-slate-200 px-2.5 pt-1.5 text-[10px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                  Shortcut: <span className="font-mono">F12</span> or{" "}
-                  <span className="font-mono">Ctrl+Shift+I</span>
-                </div>
-              </div>
-            )}
-          </div>
+            <div ref={inspectMenuRef} className="relative inline-flex">
+              <button
+                type="button"
+                onClick={() => setInspectMenuOpen((v) => !v)}
+                aria-label="Inspect & Debug tools"
+                title="Web Inspector (F12) & Copy Debug Snapshot"
+                className="bl-btn !rounded-none !border-l-0 !px-2"
+              >
+                {copiedSnapshot ? (
+                  <Check className="h-3 w-3 text-[#78f244]" />
+                ) : (
+                  <Bug className="h-3 w-3" />
+                )}
+                <span>{copiedSnapshot ? "Copied" : "Debug"}</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            aria-label="Open settings"
-            title="Settings"
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            <SettingsIcon className="h-3.5 w-3.5" />
-            Settings
-          </button>
+              {inspectMenuOpen && (
+                <div className="bl-menu absolute right-0 top-full z-50 mt-1 w-56 p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInspectMenuOpen(false);
+                      void handleOpenDevtools(false);
+                    }}
+                    className="bl-menu-item"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Terminal className="h-3 w-3 text-[#70b2ff]" />
+                      Open Web Inspector
+                    </span>
+                    <span className="font-mono text-[10px] opacity-65">F12</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInspectMenuOpen(false);
+                      void handleCopyDebugSnapshot();
+                    }}
+                    className="bl-menu-item"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <ClipboardCopy className="h-3 w-3 text-[#63c763]" />
+                      Copy Debug Snapshot
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Open settings"
+              title="Preferences"
+              className="bl-btn !rounded-l-none !border-l-0"
+            >
+              <SettingsIcon className="h-3 w-3" />
+              <span>Prefs</span>
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* F0.4 ROS Health Banner */}
       <RosHealthBanner />
 
-      {/* Main Workspace Area: Palette | Canvas + BottomPanel | Inspector */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      {/* Blender Multi-Editor Area Grid (2px dark seams between independent rounded regions) */}
+      <div className="flex min-h-0 flex-1 gap-[2px] overflow-hidden">
         <Palette />
 
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <main className="flex min-h-0 flex-1 overflow-hidden">
+        <div className="flex min-w-0 flex-1 flex-col gap-[2px] overflow-hidden">
+          <main className="bl-area flex min-h-0 flex-1 overflow-hidden">
             <GraphCanvas
               searchOpen={searchOpen}
               onCloseSearch={() => setSearchOpen(false)}
@@ -869,45 +876,59 @@ export default function App() {
         <Inspector />
       </div>
 
-      {/* Status Bar */}
-      <footer className="flex h-7 shrink-0 items-center justify-between border-t border-slate-200 bg-white px-3 text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+      {/* Blender Status Bar (`22px` compact footer with keymap hints + workspace telemetry) */}
+      <footer
+        style={{ backgroundColor: "var(--bl-header-bg)" }}
+        className="flex h-[22px] shrink-0 items-center justify-between gap-3 rounded-[3px] px-2.5 text-[10.5px] text-[var(--bl-text-muted)]"
+      >
         <div className="flex min-w-0 items-center gap-2">
           <span
             className={`h-1.5 w-1.5 shrink-0 rounded-full ${
               building
-                ? "animate-pulse bg-amber-400"
+                ? "animate-pulse bg-[#ffa028]"
                 : errorMessage || errorCount + buildErrorCount > 0
-                  ? "bg-rose-500"
+                  ? "bg-[#ff4d64]"
                   : bootstrapping || saving
-                    ? "animate-pulse bg-sky-500"
-                    : "bg-emerald-500"
+                    ? "animate-pulse bg-[#70b2ff]"
+                    : "bg-[#78f244]"
             }`}
           />
-          <span className="truncate">
+          <span className="truncate font-mono text-[10px]">
             {building
-              ? "Building workspace with colcon…"
+              ? "colcon build running…"
               : saving
-                ? "Saving workspace…"
+                ? "saving .rosforge.json…"
                 : errorMessage ??
                   (project
-                    ? `${project.workspacePath} · ${errorCount + buildErrorCount} error(s), ${warningCount} warning(s)`
+                    ? `${project.workspacePath}  |  ${
+                        errorCount + buildErrorCount
+                      } err, ${warningCount} warn`
                     : statusMessage)}
           </span>
         </div>
 
-        <div className="flex shrink-0 items-center gap-3 font-mono">
+        <div className="hidden items-center gap-3 font-mono text-[10px] text-[var(--bl-text-dim)] lg:flex">
+          <span>Shift+A Add</span>
+          <span>N Node</span>
+          <span>T Topic</span>
+          <span>Ctrl+G Gen</span>
+          <span>Ctrl+B Build</span>
+          <span>F5 Run</span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2.5 font-mono text-[10px]">
           {activeRunCount > 0 && (
             <button
               type="button"
               onClick={() => setBottomTab("run")}
-              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 hover:bg-emerald-500/25 dark:text-emerald-300"
+              className="inline-flex items-center gap-1 rounded-[2px] bg-[#264a28] px-1.5 py-[1px] text-[#78f244] hover:bg-[#2f5c31]"
               title="View running processes"
             >
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-              {activeRunCount} running
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#78f244]" />
+              {activeRunCount} active
             </button>
           )}
-          <span>DOMAIN={settings.rosDomainId}</span>
+          <span>DOM:{settings.rosDomainId}</span>
           <span>v{pingResult?.appVersion ?? "0.1.0"}</span>
         </div>
       </footer>

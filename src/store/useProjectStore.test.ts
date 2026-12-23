@@ -1,19 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Project } from "../bindings";
-import { useProjectStore } from "./useProjectStore";
+import type { GeneratePreview, InterfaceDefinition, Project } from "../bindings";
+import {
+  defaultInterfaceTypeForKind,
+  defaultParamValueForType,
+  toPascalCase,
+  useProjectStore,
+} from "./useProjectStore";
+
+const ipcMocks = vi.hoisted(() => ({
+  openWorkspace: vi.fn(),
+  createExampleProject: vi.fn(),
+  getSettings: vi.fn().mockResolvedValue({ recentWorkspaces: ["/tmp/opened_ws"] }),
+  validateProject: vi.fn().mockResolvedValue([]),
+  saveProject: vi.fn().mockImplementation(async (p: Project) => p),
+  getInterfaceCatalog: vi.fn().mockResolvedValue({
+    rosDistro: "jazzy",
+    source: "fallback",
+    messages: ["std_msgs/msg/String", "geometry_msgs/msg/Twist"],
+    services: ["std_srvs/srv/Trigger"],
+    actions: ["action_tutorials_interfaces/action/Fibonacci"],
+    definitions: {},
+  }),
+  showInterface: vi.fn(),
+  previewGenerate: vi.fn(),
+  applyGenerate: vi.fn(),
+}));
 
 vi.mock("../bindings", () => ({
-  commands: {
-    validateProject: vi.fn().mockResolvedValue([]),
-    saveProject: vi.fn().mockImplementation(async (p: Project) => p),
-    getInterfaceCatalog: vi.fn().mockResolvedValue({
-      rosDistro: "jazzy",
-      source: "fallback",
-      messages: ["std_msgs/msg/String"],
-      services: ["std_srvs/srv/Trigger"],
-      actions: ["action_tutorials_interfaces/action/Fibonacci"],
-    }),
-  },
+  commands: ipcMocks,
 }));
 
 function blankProject(): Project {
@@ -32,10 +46,39 @@ function blankProject(): Project {
   };
 }
 
-describe("useProjectStore (M1 graph mutations & undo/redo)", () => {
+describe("useProjectStore (M1–M3 graph mutations, undo/redo & IPC flows)", () => {
   beforeEach(() => {
+    vi.clearAllMocks();
+    useProjectStore.setState({
+      interfaceDefinitions: {},
+      catalog: null,
+      generateModalOpen: false,
+      generatePreview: null,
+      generating: false,
+    });
     useProjectStore.getState().loadProjectDirect(blankProject());
     useProjectStore.temporal.getState().clear();
+  });
+
+  it("converts names with toPascalCase and returns defaults for params & channel kinds", () => {
+    expect(toPascalCase("talker_node")).toBe("TalkerNode");
+    expect(toPascalCase("123-sensor-driver")).toBe("Node123SensorDriver");
+    expect(toPascalCase("   ")).toBe("RosNode");
+
+    expect(defaultParamValueForType("bool")).toEqual({ kind: "bool", value: false });
+    expect(defaultParamValueForType("int")).toEqual({ kind: "int", value: 0 });
+    expect(defaultParamValueForType("double")).toEqual({ kind: "double", value: 0.0 });
+    expect(defaultParamValueForType("string")).toEqual({ kind: "string", value: "" });
+    expect(defaultParamValueForType("bool_array")).toEqual({ kind: "bool_array", value: [] });
+    expect(defaultParamValueForType("int_array")).toEqual({ kind: "int_array", value: [] });
+    expect(defaultParamValueForType("double_array")).toEqual({ kind: "double_array", value: [] });
+    expect(defaultParamValueForType("string_array")).toEqual({ kind: "string_array", value: [] });
+
+    expect(defaultInterfaceTypeForKind("topic")).toBe("std_msgs/msg/String");
+    expect(defaultInterfaceTypeForKind("service")).toBe("std_srvs/srv/Trigger");
+    expect(defaultInterfaceTypeForKind("action")).toBe(
+      "action_tutorials_interfaces/action/Fibonacci"
+    );
   });
 
   it("wires nodes to topic/service/action channels and deduplicates ports", () => {
@@ -45,6 +88,9 @@ describe("useProjectStore (M1 graph mutations & undo/redo)", () => {
     const topicId = useProjectStore
       .getState()
       .addChannel("topic", { x: 400, y: 100 }, "/chatter", "std_msgs/msg/String")!;
+    const srvId = useProjectStore
+      .getState()
+      .addChannel("service", { x: 400, y: 200 }, "/reset", "std_srvs/srv/Trigger")!;
 
     const portId1 = useProjectStore
       .getState()
@@ -57,15 +103,20 @@ describe("useProjectStore (M1 graph mutations & undo/redo)", () => {
       .connectNodeAndChannel(nodeId, topicId, "pub");
     expect(duplicatePort).toBeNull();
 
-    // Same node can also subscribe to same topic
+    // Same node can also subscribe to same topic and serve a service (with services_default QoS)
     const subPortId = useProjectStore
       .getState()
       .connectNodeAndChannel(nodeId, topicId, "sub");
+    const srvPortId = useProjectStore
+      .getState()
+      .connectNodeAndChannel(nodeId, srvId, "srv_server");
     expect(subPortId).toBeTruthy();
+    expect(srvPortId).toBeTruthy();
 
     const node = useProjectStore.getState().project!.packages[0].nodes[0];
-    expect(node.ports).toHaveLength(2);
-    expect(node.ports.map((p) => p.kind)).toEqual(["pub", "sub"]);
+    expect(node.ports).toHaveLength(3);
+    expect(node.ports.map((p) => p.kind)).toEqual(["pub", "sub", "srv_server"]);
+    expect(node.ports[2].qos).toEqual({ preset: "services_default" });
   });
 
   it("supports undo and redo across graph edits via zundo", () => {
@@ -97,12 +148,15 @@ describe("useProjectStore (M1 graph mutations & undo/redo)", () => {
     const chId = useProjectStore.getState().addChannel("topic")!;
     useProjectStore.getState().connectNodeAndChannel(nodeId, chId, "pub");
 
-    useProjectStore.getState().duplicateIds([nodeId]);
-    const nodes = useProjectStore.getState().project!.packages[0].nodes;
+    useProjectStore.getState().duplicateIds([nodeId, chId]);
+    const proj = useProjectStore.getState().project!;
+    const nodes = proj.packages[0].nodes;
     expect(nodes).toHaveLength(2);
     expect(nodes[1].id).not.toBe(nodes[0].id);
     expect(nodes[1].name).toBe(`${nodes[0].name}_copy`);
     expect(nodes[1].ports[0].id).not.toBe(nodes[0].ports[0].id);
+    expect(proj.channels).toHaveLength(2);
+    expect(proj.channels[1].name).toBe(`${proj.channels[0].name}_copy`);
 
     // Deleting channel removes attached ports from all nodes
     useProjectStore.getState().deleteChannel(chId);
@@ -111,10 +165,63 @@ describe("useProjectStore (M1 graph mutations & undo/redo)", () => {
     expect(updatedNodes[1].ports).toHaveLength(0);
   });
 
+  it("moves nodes across packages (updating launch entries), manages params/timers/ports, and batch-deletes IDs", () => {
+    const pkg1 = useProjectStore.getState().addPackage("python")!;
+    const pkg2 = useProjectStore.getState().addPackage("cpp")!;
+    const node1 = useProjectStore.getState().addNode(pkg1)!;
+    const node2 = useProjectStore.getState().addNode(pkg1)!;
+    const ch = useProjectStore.getState().addChannel("topic")!;
+    const portId = useProjectStore.getState().connectNodeAndChannel(node1, ch, "pub")!;
+
+    // Params & timers CRUD
+    useProjectStore.getState().addParam(pkg1, node1);
+    useProjectStore.getState().addParam(pkg1, node1);
+    let n1 = useProjectStore.getState().project!.packages[0].nodes[0];
+    expect(n1.params.map((p) => p.name)).toEqual(["param_1", "param_2"]);
+    useProjectStore.getState().updateParam(pkg1, node1, n1.params[0].id, {
+      name: "rate_hz",
+      type: "int",
+      default: { kind: "int", value: 20 },
+    });
+    useProjectStore.getState().deleteParam(pkg1, node1, n1.params[1].id);
+
+    useProjectStore.getState().addTimer(pkg1, node1);
+    n1 = useProjectStore.getState().project!.packages[0].nodes[0];
+    expect(n1.timers).toHaveLength(1);
+    useProjectStore.getState().updateTimer(pkg1, node1, n1.timers[0].id, { periodMs: 250 });
+    expect(
+      useProjectStore.getState().project!.packages[0].nodes[0].timers[0].periodMs
+    ).toBe(250);
+    useProjectStore.getState().deleteTimer(pkg1, node1, n1.timers[0].id);
+    expect(useProjectStore.getState().project!.packages[0].nodes[0].timers).toHaveLength(0);
+
+    // Move node1 from pkg1 -> pkg2 and verify launch entries migrate cleanly
+    useProjectStore
+      .getState()
+      .moveNodeToPackage(node1, pkg1, pkg2, { x: 40, y: 80 });
+    let proj = useProjectStore.getState().project!;
+    expect(proj.packages[0].nodes.map((n) => n.id)).toEqual([node2]);
+    expect(proj.packages[0].launchFiles[0].entries.map((e) => e.nodeId)).toEqual([node2]);
+    expect(proj.packages[1].nodes.map((n) => n.id)).toEqual([node1]);
+    expect(proj.packages[1].launchFiles[0].entries.map((e) => e.nodeId)).toEqual([node1]);
+    expect(proj.canvas.positions[node1]).toEqual({ x: 40, y: 80 });
+
+    // Batch delete portId + node2, then delete pkg2
+    useProjectStore.getState().deleteIds([portId, node2]);
+    proj = useProjectStore.getState().project!;
+    expect(proj.packages[0].nodes).toHaveLength(0);
+    expect(proj.packages[1].nodes[0].ports).toHaveLength(0);
+
+    useProjectStore.getState().deletePackage(pkg2);
+    expect(useProjectStore.getState().project!.packages).toHaveLength(1);
+  });
+
   it("attaches and undoes M3 behavior templates on ports and timers", () => {
     const pkgId = useProjectStore.getState().addPackage("python")!;
     const nodeId = useProjectStore.getState().addNode(pkgId)!;
-    const chId = useProjectStore.getState().addChannel("topic", undefined, "/count", "std_msgs/msg/Int32")!;
+    const chId = useProjectStore
+      .getState()
+      .addChannel("topic", undefined, "/count", "std_msgs/msg/Int32")!;
     const pubPortId = useProjectStore.getState().connectNodeAndChannel(nodeId, chId, "pub")!;
     const subPortId = useProjectStore.getState().connectNodeAndChannel(nodeId, chId, "sub")!;
     useProjectStore.getState().addTimer(pkgId, nodeId);
@@ -144,5 +251,83 @@ describe("useProjectStore (M1 graph mutations & undo/redo)", () => {
     const afterUndo = useProjectStore.getState().project!.packages[0].nodes[0];
     expect(afterUndo.ports.find((p) => p.id === subPortId)?.behavior).toBeNull();
     expect(afterUndo.timers[0].behavior?.template).toBe("waveform");
+  });
+
+  it("executes workspace open/save, interface definition caching, and codegen preview/apply IPC flows", async () => {
+    const remoteProj: Project = {
+      ...blankProject(),
+      name: "opened_ws",
+      workspacePath: "/tmp/opened_ws",
+    };
+    ipcMocks.openWorkspace.mockResolvedValue(remoteProj);
+    ipcMocks.createExampleProject.mockResolvedValue({
+      ...remoteProj,
+      name: "talker_listener_demo",
+    });
+
+    expect(await useProjectStore.getState().openWorkspace("   ")).toBe(false);
+    expect(await useProjectStore.getState().openWorkspace("/tmp/opened_ws", "opened_ws")).toBe(
+      true
+    );
+    expect(useProjectStore.getState().project?.name).toBe("opened_ws");
+
+    expect(await useProjectStore.getState().createExampleWorkspace("/tmp/example_ws")).toBe(true);
+    expect(useProjectStore.getState().project?.name).toBe("talker_listener_demo");
+
+    // Interface definition lazy-loads once and caches subsequent calls
+    const twistDef: InterfaceDefinition = {
+      interfaceType: "geometry_msgs/msg/Twist",
+      raw: "Vector3 linear\nVector3 angular\n",
+      fields: [],
+    };
+    ipcMocks.showInterface.mockResolvedValue(twistDef);
+    const d1 = await useProjectStore
+      .getState()
+      .loadInterfaceDefinition("geometry_msgs/msg/Twist");
+    const d2 = await useProjectStore
+      .getState()
+      .loadInterfaceDefinition("geometry_msgs/msg/Twist");
+    expect(d1).toEqual(twistDef);
+    expect(d2).toEqual(twistDef);
+    expect(ipcMocks.showInterface).toHaveBeenCalledTimes(1);
+
+    // Generate preview & apply flow
+    const fakePreview: GeneratePreview = {
+      hasErrors: false,
+      diagnostics: [],
+      files: [
+        {
+          relPath: "src/py_pubsub/package.xml",
+          packageId: "p1",
+          nodeId: null,
+          status: "created",
+          content: "<package/>",
+          existingContent: null,
+          unifiedDiff: "+<package/>",
+          nonRegionHash: "abc123",
+        },
+      ],
+    };
+    ipcMocks.previewGenerate.mockResolvedValue(fakePreview);
+    await useProjectStore.getState().openGeneratePreview();
+    expect(useProjectStore.getState().generateModalOpen).toBe(true);
+    expect(useProjectStore.getState().generatePreview).toEqual(fakePreview);
+
+    ipcMocks.applyGenerate.mockResolvedValue({
+      project: {
+        ...useProjectStore.getState().project!,
+        generatedFileHashes: { "src/py_pubsub/package.xml": "abc123" },
+      },
+      writtenFiles: ["src/py_pubsub/package.xml"],
+      skippedFiles: [],
+      convertedNodeIds: [],
+    });
+
+    const genRes = await useProjectStore
+      .getState()
+      .applyGenerate({ "src/py_pubsub/package.xml": "overwrite" });
+    expect(genRes?.writtenFiles).toEqual(["src/py_pubsub/package.xml"]);
+    expect(useProjectStore.getState().generateModalOpen).toBe(false);
+    expect(useProjectStore.getState().dirty).toBe(false);
   });
 });

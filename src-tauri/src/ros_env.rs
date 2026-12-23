@@ -395,6 +395,7 @@ pub fn signal_process_group(pid: u32, signal: &str) {
         let pgid_arg = format!("-{pid}");
         let _ = std::process::Command::new("kill")
             .arg(format!("-{signal}"))
+            .arg("--")
             .arg(&pgid_arg)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -647,5 +648,105 @@ mod tests {
         }
         assert!(status.available, "expected ROS 2 Jazzy to be ready: {status:?}");
         assert_eq!(status.ros_distro.as_deref(), Some("jazzy"));
+    }
+
+    #[test]
+    fn from_settings_expands_tilde_and_resolves_workspace_fallback() {
+        let mut settings = Settings::default();
+        settings.ros_domain_id = 19;
+        settings.default_workspace = Some("/tmp/default_ws".to_string());
+        settings.wsl_distro = Some("  My-Distro  ".to_string());
+
+        let cfg_fallback = RosEnvConfig::from_settings(&settings, None);
+        assert_eq!(cfg_fallback.ros_domain_id, 19);
+        assert_eq!(
+            cfg_fallback.workspace_path.as_deref(),
+            Some(Path::new("/tmp/default_ws"))
+        );
+        assert_eq!(cfg_fallback.effective_wsl_distro(), "My-Distro");
+
+        let cfg_override =
+            RosEnvConfig::from_settings(&settings, Some(PathBuf::from("/tmp/explicit_ws")));
+        assert_eq!(
+            cfg_override.workspace_path.as_deref(),
+            Some(Path::new("/tmp/explicit_ws"))
+        );
+    }
+
+    #[test]
+    fn handles_windows_wsl_path_edge_cases_and_non_streaming_script() {
+        assert_eq!(windows_to_wsl_path("   "), "");
+        assert_eq!(windows_to_wsl_path("D:"), "/mnt/d");
+        assert_eq!(windows_to_wsl_path("//wsl$/Ubuntu/"), "/");
+        assert_eq!(
+            windows_to_wsl_path("//wsl.localhost/Ubuntu/home/dev/ws/"),
+            "/home/dev/ws"
+        );
+        assert_eq!(windows_to_wsl_path(r"src\pkg\node.py"), "src/pkg/node.py");
+
+        assert_eq!(wsl_to_windows_path("", "Ubuntu"), "");
+        assert_eq!(wsl_to_windows_path(r"E:\already\win", "Ubuntu"), r"E:\already\win");
+        assert_eq!(
+            wsl_to_windows_path(r"\\wsl.localhost\Ubuntu\home\u", "Ubuntu"),
+            r"\\wsl.localhost\Ubuntu\home\u"
+        );
+        assert_eq!(wsl_to_windows_path("src/pkg/node.py", "Ubuntu"), r"src\pkg\node.py");
+
+        let cfg = RosEnvConfig {
+            ros_setup_path: PathBuf::from("/opt/ros/jazzy/setup.bash"),
+            workspace_path: None,
+            ros_domain_id: 3,
+            wsl_distro: None,
+        };
+        assert_eq!(cfg.effective_wsl_distro(), DEFAULT_WSL_DISTRO);
+        let script = build_wsl_ros_shell_script(&cfg, "ros2 topic list", None, false);
+        assert_eq!(
+            script,
+            "export ROS_DOMAIN_ID=3; source '/opt/ros/jazzy/setup.bash' && ros2 topic list"
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn spawns_process_group_propagates_env_and_signals_cleanly() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let mock_ros = tmp.path().join("mock_ros_setup.bash");
+        let ws_dir = tmp.path().join("ws");
+        std::fs::create_dir_all(ws_dir.join("install")).expect("create ws/install");
+        std::fs::write(&mock_ros, "export MOCK_ROS_OK=yes\n").expect("write mock ros");
+        std::fs::write(
+            ws_dir.join("install").join("setup.bash"),
+            "export MOCK_WS_OK=yes\n",
+        )
+        .expect("write mock ws setup");
+
+        let cfg = RosEnvConfig {
+            ros_setup_path: mock_ros,
+            workspace_path: Some(ws_dir.clone()),
+            ros_domain_id: 77,
+            wsl_distro: None,
+        };
+
+        // 1. Verify sourcing + ROS_DOMAIN_ID + streaming env propagation
+        let child = spawn_in_ros_process_group(
+            &cfg,
+            "printf '%s:%s:%s:%s' \"$MOCK_ROS_OK\" \"$MOCK_WS_OK\" \"$ROS_DOMAIN_ID\" \"$PYTHONUNBUFFERED\"",
+            Some(&ws_dir),
+        )
+        .expect("spawn env check");
+        let out = child.wait_with_output().await.expect("wait output");
+        assert!(out.status.success());
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "yes:yes:77:1");
+
+        // 2. Verify process-group signaling terminates long-running child tree
+        let mut sleeper =
+            spawn_in_ros_process_group(&cfg, "sleep 30", Some(&ws_dir)).expect("spawn sleeper");
+        let pid = sleeper.id().expect("child pid");
+        signal_process_group(pid, "TERM");
+        let wait_res = tokio::time::timeout(Duration::from_secs(3), sleeper.wait())
+            .await
+            .expect("sleeper terminated within timeout")
+            .expect("wait ok");
+        assert!(!wait_res.success());
     }
 }

@@ -1169,4 +1169,550 @@ mod tests {
             .iter()
             .any(|d| d.message.contains("has no behavior configured")));
     }
+
+    #[test]
+    fn detects_duplicate_names_keywords_bad_ports_params_and_timers() {
+        use crate::model::Timer;
+
+        let mut project = Project::new("dup_test", "/tmp/dup_test");
+        project.channels = vec![
+            RosChannel {
+                id: "c1".into(),
+                kind: ChannelKind::Topic,
+                name: "/dup".into(),
+                interface_type: "std_msgs/msg/String".into(),
+            },
+            RosChannel {
+                id: "c2".into(),
+                kind: ChannelKind::Topic,
+                name: "/dup".into(),
+                interface_type: String::new(),
+            },
+            // Same name on different kind (Service vs Topic) is allowed
+            RosChannel {
+                id: "c3".into(),
+                kind: ChannelKind::Service,
+                name: "/dup".into(),
+                interface_type: "std_srvs/srv/Trigger".into(),
+            },
+        ];
+
+        let node_a = RosNode {
+            id: "n1".into(),
+            name: "worker".into(),
+            executable: "worker_bin".into(),
+            class_name: "namespace".into(), // C++ keyword -> invalid
+            namespace: "missing_leading_slash".into(),
+            ownership: NodeOwnership::Generated,
+            ports: vec![
+                Port {
+                    id: "pt-missing".into(),
+                    kind: PortKind::Pub,
+                    channel_id: "nonexistent".into(),
+                    qos: QosPreset::Default,
+                    behavior: None,
+                    origin: ItemOrigin::Ui,
+                    code_location: None,
+                },
+                Port {
+                    id: "pt-wrong-kind".into(),
+                    kind: PortKind::Pub,
+                    channel_id: "c3".into(), // Service channel with Pub port
+                    qos: QosPreset::Default,
+                    behavior: None,
+                    origin: ItemOrigin::Ui,
+                    code_location: None,
+                },
+            ],
+            params: vec![
+                Param {
+                    id: "pr1".into(),
+                    name: "pid.kp".into(),
+                    param_type: ParamType::DoubleArray,
+                    default: ParamValue::DoubleArray(vec![1.0, 2.0]),
+                    description: String::new(),
+                    origin: ItemOrigin::Ui,
+                },
+                Param {
+                    id: "pr2".into(),
+                    name: "pid.kp".into(), // duplicate param
+                    param_type: ParamType::BoolArray,
+                    default: ParamValue::BoolArray(vec![true]),
+                    description: String::new(),
+                    origin: ItemOrigin::Ui,
+                },
+                Param {
+                    id: "pr3".into(),
+                    name: "123bad".into(), // invalid param name
+                    param_type: ParamType::StringArray,
+                    default: ParamValue::StringArray(vec!["a".into()]),
+                    description: String::new(),
+                    origin: ItemOrigin::Ui,
+                },
+            ],
+            timers: vec![
+                Timer {
+                    id: "tm1".into(),
+                    name: "loop_tick".into(),
+                    period_ms: 0, // zero period -> error, no behavior on Generated -> warning
+                    behavior: None,
+                    origin: ItemOrigin::Ui,
+                },
+                Timer {
+                    id: "tm2".into(),
+                    name: "loop_tick".into(), // duplicate timer
+                    period_ms: 100,
+                    behavior: None,
+                    origin: ItemOrigin::Ui,
+                },
+            ],
+            source_file: None,
+        };
+
+        let node_b = RosNode {
+            id: "n2".into(),
+            name: "worker".into(), // duplicate node name
+            executable: "worker_bin".into(), // duplicate executable
+            class_name: "ValidClass".into(),
+            namespace: "/robot_1".into(),
+            ownership: NodeOwnership::Handwritten,
+            ports: Vec::new(),
+            params: Vec::new(),
+            timers: vec![Timer {
+                id: "tm-hw".into(),
+                name: "hw_timer".into(),
+                period_ms: 50,
+                behavior: None,
+                origin: ItemOrigin::Code,
+            }],
+            source_file: Some("src/worker.py".into()),
+        };
+
+        let make_pkg = |id: &str, nodes: Vec<RosNode>| Package {
+            id: id.into(),
+            name: "dup_pkg".into(),
+            lang: PackageLang::Python,
+            version: "0.1.0".into(),
+            description: String::new(),
+            maintainer: Maintainer {
+                name: "A".into(),
+                email: "a@b.com".into(),
+            },
+            license: "Apache-2.0".into(),
+            nodes,
+            launch_files: Vec::new(),
+            extra_deps: Vec::new(),
+        };
+
+        project.packages = vec![make_pkg("p1", vec![node_a, node_b]), make_pkg("p2", Vec::new())];
+
+        let diags = validate_project(&project);
+        let has_msg = |sev: DiagnosticSeverity, needle: &str| {
+            diags
+                .iter()
+                .any(|d| d.severity == sev && d.message.contains(needle))
+        };
+
+        assert!(has_msg(DiagnosticSeverity::Error, "Duplicate channel '/dup'"));
+        assert!(has_msg(DiagnosticSeverity::Error, "missing an interface type"));
+        assert!(has_msg(DiagnosticSeverity::Error, "Duplicate package name 'dup_pkg'"));
+        assert!(has_msg(DiagnosticSeverity::Error, "Duplicate node name 'worker'"));
+        assert!(has_msg(DiagnosticSeverity::Error, "Duplicate executable name 'worker_bin'"));
+        assert!(has_msg(DiagnosticSeverity::Error, "Invalid class name 'namespace'"));
+        assert!(has_msg(DiagnosticSeverity::Error, "Invalid namespace 'missing_leading_slash'"));
+        assert!(has_msg(DiagnosticSeverity::Error, "references missing channel 'nonexistent'"));
+        assert!(has_msg(DiagnosticSeverity::Error, "incompatible kind for channel '/dup'"));
+        assert!(has_msg(DiagnosticSeverity::Error, "Duplicate parameter 'pid.kp'"));
+        assert!(has_msg(DiagnosticSeverity::Error, "Invalid parameter name '123bad'"));
+        assert!(has_msg(DiagnosticSeverity::Error, "must have period > 0 ms"));
+        assert!(has_msg(DiagnosticSeverity::Error, "Duplicate timer 'loop_tick'"));
+        // Generated node timer without behavior warns, Handwritten node timer does not
+        assert!(has_msg(
+            DiagnosticSeverity::Warning,
+            "Timer 'loop_tick' on generated node 'worker' has no behavior"
+        ));
+        assert!(!diags.iter().any(|d| d.message.contains("hw_timer")));
+    }
+
+    #[test]
+    fn emits_channel_connectivity_and_qos_durability_warnings() {
+        let mut project = Project::new("warn_test", "/tmp/warn_test");
+        project.channels = vec![
+            RosChannel {
+                id: "ch-pub-only".into(),
+                kind: ChannelKind::Topic,
+                name: "/pub_only".into(),
+                interface_type: "std_msgs/msg/String".into(),
+            },
+            RosChannel {
+                id: "ch-sub-only".into(),
+                kind: ChannelKind::Topic,
+                name: "/sub_only".into(),
+                interface_type: "std_msgs/msg/String".into(),
+            },
+            RosChannel {
+                id: "ch-dur".into(),
+                kind: ChannelKind::Topic,
+                name: "/latched".into(),
+                interface_type: "std_msgs/msg/String".into(),
+            },
+            RosChannel {
+                id: "ch-srv-orphan".into(),
+                kind: ChannelKind::Service,
+                name: "/orphan_srv".into(),
+                interface_type: "std_srvs/srv/Trigger".into(),
+            },
+            RosChannel {
+                id: "ch-srv-multi".into(),
+                kind: ChannelKind::Service,
+                name: "/multi_srv".into(),
+                interface_type: "std_srvs/srv/Trigger".into(),
+            },
+            RosChannel {
+                id: "ch-act-orphan".into(),
+                kind: ChannelKind::Action,
+                name: "/orphan_act".into(),
+                interface_type: "action_tutorials_interfaces/action/Fibonacci".into(),
+            },
+            RosChannel {
+                id: "ch-act-multi".into(),
+                kind: ChannelKind::Action,
+                name: "/multi_act".into(),
+                interface_type: "action_tutorials_interfaces/action/Fibonacci".into(),
+            },
+        ];
+
+        let transient_sub_qos = QosPreset::Custom(CustomQos {
+            depth: 1,
+            reliability: QosReliability::Reliable,
+            durability: QosDurability::TransientLocal,
+            history: QosHistory::KeepLast,
+        });
+
+        project.packages.push(Package {
+            id: "p1".into(),
+            name: "net_pkg".into(),
+            lang: PackageLang::Cpp,
+            version: "0.1.0".into(),
+            description: String::new(),
+            maintainer: Maintainer {
+                name: "A".into(),
+                email: "a@b.com".into(),
+            },
+            license: "Apache-2.0".into(),
+            nodes: vec![
+                RosNode {
+                    id: "n1".into(),
+                    name: "node_one".into(),
+                    executable: "node_one".into(),
+                    class_name: "NodeOne".into(),
+                    namespace: "/".into(),
+                    ownership: NodeOwnership::Generated,
+                    ports: vec![
+                        Port {
+                            id: "p1".into(),
+                            kind: PortKind::Pub,
+                            channel_id: "ch-pub-only".into(),
+                            qos: QosPreset::Default,
+                            behavior: None,
+                            origin: ItemOrigin::Ui,
+                            code_location: None,
+                        },
+                        Port {
+                            id: "p2".into(),
+                            kind: PortKind::Pub,
+                            channel_id: "ch-dur".into(),
+                            qos: QosPreset::Default, // Volatile
+                            behavior: None,
+                            origin: ItemOrigin::Ui,
+                            code_location: None,
+                        },
+                        Port {
+                            id: "p3".into(),
+                            kind: PortKind::SrvClient,
+                            channel_id: "ch-srv-orphan".into(),
+                            qos: QosPreset::ServicesDefault,
+                            behavior: None,
+                            origin: ItemOrigin::Ui,
+                            code_location: None,
+                        },
+                        Port {
+                            id: "p4".into(),
+                            kind: PortKind::SrvServer,
+                            channel_id: "ch-srv-multi".into(),
+                            qos: QosPreset::ServicesDefault,
+                            behavior: None,
+                            origin: ItemOrigin::Ui,
+                            code_location: None,
+                        },
+                        Port {
+                            id: "p5".into(),
+                            kind: PortKind::ActionClient,
+                            channel_id: "ch-act-orphan".into(),
+                            qos: QosPreset::Default,
+                            behavior: None,
+                            origin: ItemOrigin::Ui,
+                            code_location: None,
+                        },
+                        Port {
+                            id: "p6".into(),
+                            kind: PortKind::ActionServer,
+                            channel_id: "ch-act-multi".into(),
+                            qos: QosPreset::Default,
+                            behavior: None,
+                            origin: ItemOrigin::Ui,
+                            code_location: None,
+                        },
+                    ],
+                    params: Vec::new(),
+                    timers: Vec::new(),
+                    source_file: None,
+                },
+                RosNode {
+                    id: "n2".into(),
+                    name: "node_two".into(),
+                    executable: "node_two".into(),
+                    class_name: "NodeTwo".into(),
+                    namespace: String::new(),
+                    ownership: NodeOwnership::Generated,
+                    ports: vec![
+                        Port {
+                            id: "p7".into(),
+                            kind: PortKind::Sub,
+                            channel_id: "ch-sub-only".into(),
+                            qos: QosPreset::Default,
+                            behavior: None,
+                            origin: ItemOrigin::Ui,
+                            code_location: None,
+                        },
+                        Port {
+                            id: "p8".into(),
+                            kind: PortKind::Sub,
+                            channel_id: "ch-dur".into(),
+                            qos: transient_sub_qos,
+                            behavior: None,
+                            origin: ItemOrigin::Ui,
+                            code_location: None,
+                        },
+                        Port {
+                            id: "p9".into(),
+                            kind: PortKind::SrvServer,
+                            channel_id: "ch-srv-multi".into(),
+                            qos: QosPreset::ServicesDefault,
+                            behavior: None,
+                            origin: ItemOrigin::Ui,
+                            code_location: None,
+                        },
+                        Port {
+                            id: "p10".into(),
+                            kind: PortKind::ActionServer,
+                            channel_id: "ch-act-multi".into(),
+                            qos: QosPreset::Default,
+                            behavior: None,
+                            origin: ItemOrigin::Ui,
+                            code_location: None,
+                        },
+                    ],
+                    params: Vec::new(),
+                    timers: Vec::new(),
+                    source_file: None,
+                },
+            ],
+            launch_files: Vec::new(),
+            extra_deps: Vec::new(),
+        });
+
+        let diags = validate_project(&project);
+        assert!(!has_errors(&diags), "expected warnings only, got {diags:?}");
+        let warn = |needle: &str| {
+            diags
+                .iter()
+                .any(|d| d.severity == DiagnosticSeverity::Warning && d.message.contains(needle))
+        };
+        assert!(warn("Topic '/pub_only' has publisher(s) but no subscriber"));
+        assert!(warn("Topic '/sub_only' has subscriber(s) but no publisher"));
+        assert!(warn("QoS durability mismatch on '/latched'"));
+        assert!(warn("Service '/orphan_srv' has client(s) but no server"));
+        assert!(warn("Service '/multi_srv' has 2 servers"));
+        assert!(warn("Action '/orphan_act' has client(s) but no server"));
+        assert!(warn("Action '/multi_act' has 2 servers"));
+    }
+
+    #[test]
+    fn validates_remaining_m3_behavior_edge_cases() {
+        use crate::model::{LogLevel, ThresholdOp, Timer, WaveformMode};
+        use std::collections::BTreeMap;
+
+        let mut project = Project::new("beh_edges", "/tmp/beh_edges");
+        project.channels = vec![
+            RosChannel {
+                id: "ch-num".into(),
+                kind: ChannelKind::Topic,
+                name: "/num".into(),
+                interface_type: "std_msgs/msg/Float64".into(),
+            },
+            RosChannel {
+                id: "ch-srv".into(),
+                kind: ChannelKind::Service,
+                name: "/srv".into(),
+                interface_type: "std_srvs/srv/Trigger".into(),
+            },
+            RosChannel {
+                id: "ch-act".into(),
+                kind: ChannelKind::Action,
+                name: "/act".into(),
+                interface_type: "action_tutorials_interfaces/action/Fibonacci".into(),
+            },
+        ];
+
+        let mut bad_fields = BTreeMap::new();
+        bad_fields.insert("bad..field".to_string(), "1".to_string());
+
+        project.packages.push(Package {
+            id: "p1".into(),
+            name: "beh_edge_pkg".into(),
+            lang: PackageLang::Python,
+            version: "0.1.0".into(),
+            description: String::new(),
+            maintainer: Maintainer {
+                name: "A".into(),
+                email: "a@b.com".into(),
+            },
+            license: "Apache-2.0".into(),
+            nodes: vec![RosNode {
+                id: "n1".into(),
+                name: "edge_node".into(),
+                executable: "edge_node".into(),
+                class_name: "EdgeNode".into(),
+                namespace: String::new(),
+                ownership: NodeOwnership::Generated,
+                ports: vec![
+                    Port {
+                        id: "pt-pub-num".into(),
+                        kind: PortKind::Pub,
+                        channel_id: "ch-num".into(),
+                        qos: QosPreset::Default,
+                        behavior: None,
+                        origin: ItemOrigin::Ui,
+                        code_location: None,
+                    },
+                    // Incompatible template on Sub port
+                    Port {
+                        id: "pt-sub-incompat".into(),
+                        kind: PortKind::Sub,
+                        channel_id: "ch-num".into(),
+                        qos: QosPreset::Default,
+                        behavior: Some(Behavior::FakeAction {
+                            steps: 3,
+                            step_delay_ms: 10,
+                        }),
+                        origin: ItemOrigin::Ui,
+                        code_location: None,
+                    },
+                    // LogMessage invalid field path
+                    Port {
+                        id: "pt-sub-log-bad".into(),
+                        kind: PortKind::Sub,
+                        channel_id: "ch-num".into(),
+                        qos: QosPreset::Default,
+                        behavior: Some(Behavior::LogMessage {
+                            level: LogLevel::Info,
+                            fields: vec!["123-invalid".into()],
+                        }),
+                        origin: ItemOrigin::Ui,
+                        code_location: None,
+                    },
+                    // Threshold targeting non-Bool topic (Warning) + non-finite value (Error)
+                    Port {
+                        id: "pt-sub-thresh".into(),
+                        kind: PortKind::Sub,
+                        channel_id: "ch-num".into(),
+                        qos: QosPreset::Default,
+                        behavior: Some(Behavior::Threshold {
+                            target_port_id: "pt-pub-num".into(),
+                            input_field: "bad field".into(),
+                            operator: ThresholdOp::Gt,
+                            value: f64::INFINITY,
+                        }),
+                        origin: ItemOrigin::Ui,
+                        code_location: None,
+                    },
+                    // EchoService invalid field path
+                    Port {
+                        id: "pt-srv".into(),
+                        kind: PortKind::SrvServer,
+                        channel_id: "ch-srv".into(),
+                        qos: QosPreset::ServicesDefault,
+                        behavior: Some(Behavior::EchoService {
+                            fields: bad_fields.clone(),
+                        }),
+                        origin: ItemOrigin::Ui,
+                        code_location: None,
+                    },
+                    // FakeAction zero steps
+                    Port {
+                        id: "pt-act".into(),
+                        kind: PortKind::ActionServer,
+                        channel_id: "ch-act".into(),
+                        qos: QosPreset::Default,
+                        behavior: Some(Behavior::FakeAction {
+                            steps: 0,
+                            step_delay_ms: 10,
+                        }),
+                        origin: ItemOrigin::Ui,
+                        code_location: None,
+                    },
+                ],
+                params: Vec::new(),
+                timers: vec![
+                    Timer {
+                        id: "t-const-bad".into(),
+                        name: "const_t".into(),
+                        period_ms: 100,
+                        behavior: Some(Behavior::PublishConstant {
+                            target_port_id: "missing-pub".into(),
+                            fields: bad_fields,
+                        }),
+                        origin: ItemOrigin::Ui,
+                    },
+                    Timer {
+                        id: "t-wave-nan".into(),
+                        name: "wave_t".into(),
+                        period_ms: 100,
+                        behavior: Some(Behavior::Waveform {
+                            target_port_id: "pt-pub-num".into(),
+                            field: "bad..path".into(),
+                            mode: WaveformMode::Sine,
+                            amplitude: f64::NAN,
+                            frequency_hz: 1.0,
+                            step: 1.0,
+                        }),
+                        origin: ItemOrigin::Ui,
+                    },
+                ],
+                source_file: None,
+            }],
+            launch_files: Vec::new(),
+            extra_deps: Vec::new(),
+        });
+
+        let diags = validate_project(&project);
+        let has_diag = |sev: DiagnosticSeverity, needle: &str| {
+            diags
+                .iter()
+                .any(|d| d.severity == sev && d.message.contains(needle))
+        };
+
+        assert!(has_diag(DiagnosticSeverity::Error, "not compatible with this port/timer kind"));
+        assert!(has_diag(DiagnosticSeverity::Error, "Log message behavior"));
+        assert!(has_diag(DiagnosticSeverity::Warning, "expected 'std_msgs/msg/Bool'"));
+        assert!(has_diag(DiagnosticSeverity::Error, "Threshold behavior on node 'edge_node' has invalid input field"));
+        assert!(has_diag(DiagnosticSeverity::Error, "Threshold value on node 'edge_node' must be finite"));
+        assert!(has_diag(DiagnosticSeverity::Error, "Echo service behavior"));
+        assert!(has_diag(DiagnosticSeverity::Error, "Fake action behavior on node 'edge_node' must have steps >= 1"));
+        assert!(has_diag(DiagnosticSeverity::Error, "Publish constant behavior on node 'edge_node' must target a publisher"));
+        assert!(has_diag(DiagnosticSeverity::Error, "Publish constant behavior on node 'edge_node' has invalid field path"));
+        assert!(has_diag(DiagnosticSeverity::Error, "Waveform behavior on node 'edge_node' has invalid target field"));
+        assert!(has_diag(DiagnosticSeverity::Error, "non-finite numeric parameters"));
+    }
 }

@@ -9,31 +9,27 @@ function getElk() {
   return elkInstance;
 }
 
-export const PKG_PAD_LEFT = 24;
-export const PKG_PAD_RIGHT = 24;
-export const PKG_PAD_TOP = 56;
-export const PKG_PAD_BOTTOM = 32;
+export const PKG_PAD_LEFT = 22;
+export const PKG_PAD_RIGHT = 22;
+export const PKG_PAD_TOP = 46;
+export const PKG_PAD_BOTTOM = 26;
 
-export const PACKAGE_MIN_WIDTH = 310;
-export const PACKAGE_MIN_HEIGHT = 220;
-export const ROS_NODE_WIDTH = 250;
-export const ROS_NODE_BASE_HEIGHT = 128;
-export const CHANNEL_NODE_WIDTH = 220;
-export const CHANNEL_NODE_HEIGHT = 64;
+export const PACKAGE_MIN_WIDTH = 296;
+export const PACKAGE_MIN_HEIGHT = 196;
+export const ROS_NODE_WIDTH = 236;
+export const ROS_NODE_BASE_HEIGHT = 116;
+export const CHANNEL_NODE_WIDTH = 208;
+export const CHANNEL_NODE_HEIGHT = 56;
 
 export function estimateNodeHeight(portsOrCount: Port[] | number): number {
   if (typeof portsOrCount === "number") {
-    return Math.max(ROS_NODE_BASE_HEIGHT, 104 + portsOrCount * 36);
+    return Math.max(ROS_NODE_BASE_HEIGHT, 96 + portsOrCount * 24);
   }
   if (portsOrCount.length === 0) {
     return ROS_NODE_BASE_HEIGHT;
   }
-  const distinctGroups = new Set(portsOrCount.map((p) => p.kind)).size;
-  // Header (~38) + body padding (16) + footer (~30) + group headers (~20 each) + port rows (~26 each) + safety buffer
-  return Math.max(
-    ROS_NODE_BASE_HEIGHT,
-    92 + distinctGroups * 20 + portsOrCount.length * 26
-  );
+  // Header (26) + virtual extension row (22) + per-socket rows (22 each) + params/timers block (36) + buffer
+  return Math.max(ROS_NODE_BASE_HEIGHT, 92 + portsOrCount.length * 22);
 }
 
 /**
@@ -49,15 +45,16 @@ export async function computeAutoLayout(
       "elk.padding": `[top=${PKG_PAD_TOP},left=${PKG_PAD_LEFT},bottom=${PKG_PAD_BOTTOM},right=${PKG_PAD_RIGHT}]`,
       "elk.algorithm": "layered",
       "elk.direction": "DOWN",
-      "elk.spacing.nodeNode": "28",
+      "elk.spacing.nodeNode": "24",
     },
     children: pkg.nodes.map((node) => ({
       id: node.id,
       width: ROS_NODE_WIDTH,
       height: estimateNodeHeight(node.ports),
     })),
-    width: pkg.nodes.length === 0 ? PACKAGE_MIN_WIDTH : undefined,
-    height: pkg.nodes.length === 0 ? PACKAGE_MIN_HEIGHT : undefined,
+    ...(pkg.nodes.length === 0
+      ? { width: PACKAGE_MIN_WIDTH, height: PACKAGE_MIN_HEIGHT }
+      : {}),
   }));
 
   const channelChildren = project.channels.map((ch) => ({
@@ -89,8 +86,8 @@ export async function computeAutoLayout(
       "elk.algorithm": "layered",
       "elk.direction": "RIGHT",
       "elk.hierarchyHandling": "INCLUDE_CHILDREN",
-      "elk.spacing.nodeNode": "44",
-      "elk.layered.spacing.nodeNodeBetweenLayers": "110",
+      "elk.spacing.nodeNode": "40",
+      "elk.layered.spacing.nodeNodeBetweenLayers": "104",
     },
     children: [...pkgChildren, ...channelChildren],
     edges,
@@ -107,7 +104,7 @@ export async function computeAutoLayout(
     for (const grandChild of child.children ?? []) {
       positions[grandChild.id] = {
         x: Math.round(grandChild.x ?? 20),
-        y: Math.round(grandChild.y ?? 52),
+        y: Math.round(grandChild.y ?? 44),
       };
     }
   }

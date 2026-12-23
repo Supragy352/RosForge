@@ -6,6 +6,7 @@ expression: "format_generated_files(&action_pair_project(PackageLang::Python))"
 
 === src/action_pair_py/action_pair_py/fib_client.py ===
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.action import ActionClient
 from action_tutorials_interfaces.action import Fibonacci
@@ -30,7 +31,7 @@ def main(args=None):
     node = FibClient()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()
@@ -42,6 +43,7 @@ if __name__ == '__main__':
 
 === src/action_pair_py/action_pair_py/fib_server.py ===
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from action_tutorials_interfaces.action import Fibonacci
@@ -93,7 +95,7 @@ def main(args=None):
     node = FibServer()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

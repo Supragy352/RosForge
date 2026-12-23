@@ -2,6 +2,81 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Blender 4.x Workspace & SpaceNode Theme Tokens
+ * Derived from Blender's `release/datafiles/userdef/userdef_default_theme.c`
+ * and `source/blender/editors/space_node/node_draw.cc`.
+ */
+:root {
+  --bl-wm-gap: #c4c4c4;
+  --bl-canvas-bg: #dcdcdc;
+  --bl-canvas-dot-minor: #bdbdbd;
+  --bl-canvas-dot-major: #a4a4a4;
+  --bl-header-bg: #e6e6e6;
+  --bl-panel-bg: #ececec;
+  --bl-subpanel-bg: #e2e2e2;
+  --bl-subpanel-header: #dadada;
+  --bl-node-bg: #eeeeee;
+  --bl-node-inset: #e0e0e0;
+  --bl-node-border: rgba(0, 0, 0, 0.22);
+  --bl-frame-bg: rgba(210, 210, 210, 0.55);
+  --bl-frame-border: rgba(0, 0, 0, 0.16);
+  --bl-input-bg: #ffffff;
+  --bl-input-focus-bg: #ffffff;
+  --bl-input-border: #b5b5b5;
+  --bl-btn-bg: #d6d6d6;
+  --bl-btn-hover: #c9c9c9;
+  --bl-btn-border: #b0b0b0;
+  --bl-border: #c6c6c6;
+  --bl-border-hard: #b0b0b0;
+  --bl-text: #1c1c1c;
+  --bl-text-hi: #000000;
+  --bl-text-muted: #595959;
+  --bl-text-dim: #767676;
+  --bl-accent: #3b66a8;
+  --bl-accent-hover: #4772b3;
+  --bl-select: #d94e00;
+  --bl-active: #ff7a00;
+  --bl-wire-outline: rgba(255, 255, 255, 0.75);
+  --bl-console-bg: #f3f3f3;
+  --bl-menu-bg: #efefef;
+}
+
+.dark {
+  --bl-wm-gap: #111111;
+  --bl-canvas-bg: #1a1a1a;
+  --bl-canvas-dot-minor: #2a2a2a;
+  --bl-canvas-dot-major: #383838;
+  --bl-header-bg: #232323;
+  --bl-panel-bg: #282828;
+  --bl-subpanel-bg: #333333;
+  --bl-subpanel-header: #383838;
+  --bl-node-bg: #303030;
+  --bl-node-inset: #222222;
+  --bl-node-border: rgba(255, 255, 255, 0.14);
+  --bl-frame-bg: rgba(34, 34, 34, 0.62);
+  --bl-frame-border: rgba(255, 255, 255, 0.11);
+  --bl-input-bg: #1d1d1d;
+  --bl-input-focus-bg: #161616;
+  --bl-input-border: #3d3d3d;
+  --bl-btn-bg: #424242;
+  --bl-btn-hover: #4f4f4f;
+  --bl-btn-border: #3a3a3a;
+  --bl-border: #191919;
+  --bl-border-hard: #111111;
+  --bl-text: #e6e6e6;
+  --bl-text-hi: #ffffff;
+  --bl-text-muted: #9a9a9a;
+  --bl-text-dim: #737373;
+  --bl-accent: #4772b3;
+  --bl-accent-hover: #5683c7;
+  --bl-select: #ed5700;
+  --bl-active: #ffa028;
+  --bl-wire-outline: #111111;
+  --bl-console-bg: #181818;
+  --bl-menu-bg: #222222;
+}
+
 html,
 body,
 #root {
@@ -10,10 +85,205 @@ body,
   margin: 0;
   padding: 0;
   overflow: hidden;
+  background-color: var(--bl-wm-gap);
+  color: var(--bl-text);
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+  font-size: 12px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Slim utilitarian scrollbars matching Blender regions */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(130, 130, 130, 0.35) transparent;
+}
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(130, 130, 130, 0.35);
+  border-radius: 3px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(160, 160, 160, 0.55);
 }
 
 @layer components {
-  .inspector-input {
-    @apply w-full rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100;
+  /* Editor area region inside the 2px Blender window-manager frame */
+  .bl-area {
+    background-color: var(--bl-panel-bg);
+    border-radius: 4px;
+    overflow: hidden;
   }
+
+  .bl-area-header {
+    height: 28px;
+    background-color: var(--bl-header-bg);
+    border-bottom: 1px solid var(--bl-border-hard);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+
+  /* Blender N-panel / Properties recessed text & number widget (`tui.wcol_text`) */
+  .inspector-input,
+  .bl-input {
+    width: 100%;
+    border-radius: 3px;
+    border: 1px solid var(--bl-input-border);
+    background-color: var(--bl-input-bg);
+    padding: 3px 7px;
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--bl-text);
+    outline: none;
+    transition: border-color 80ms ease, background-color 80ms ease;
+  }
+  .inspector-input:focus,
+  .bl-input:focus {
+    background-color: var(--bl-input-focus-bg);
+    border-color: var(--bl-accent);
+    color: var(--bl-text-hi);
+  }
+
+  /* Blender regular tool button (`tui.wcol_regular`) */
+  .bl-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 3px;
+    border: 1px solid var(--bl-btn-border);
+    background-color: var(--bl-btn-bg);
+    color: var(--bl-text);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+    user-select: none;
+    transition: background-color 70ms ease, color 70ms ease;
+  }
+  .bl-btn:hover:not(:disabled) {
+    background-color: var(--bl-btn-hover);
+    color: var(--bl-text-hi);
+  }
+  .bl-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* Blender selected/active blue action button (`inner_sel = #4772b3`) */
+  .bl-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 3px;
+    border: 1px solid rgba(0, 0, 0, 0.35);
+    background-color: var(--bl-accent);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    user-select: none;
+    transition: background-color 70ms ease;
+  }
+  .bl-btn-primary:hover:not(:disabled) {
+    background-color: var(--bl-accent-hover);
+  }
+  .bl-btn-primary:disabled {
+    opacity: 0.38;
+    cursor: not-allowed;
+  }
+
+  /* Blender popup menu (`tui.wcol_menu_back`) */
+  .bl-menu {
+    background-color: var(--bl-menu-bg);
+    border: 1px solid var(--bl-input-border);
+    border-radius: 4px;
+    box-shadow:
+      0 10px 26px rgba(0, 0, 0, 0.55),
+      0 0 0 1px rgba(0, 0, 0, 0.4);
+  }
+
+  .bl-menu-item {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border-radius: 2px;
+    padding: 4px 8px;
+    text-align: left;
+    font-size: 11px;
+    color: var(--bl-text);
+  }
+  .bl-menu-item:hover:not(:disabled) {
+    background-color: var(--bl-accent);
+    color: #ffffff;
+  }
+  .bl-menu-item:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* Blender Properties collapsible subpanel */
+  .bl-subpanel {
+    background-color: var(--bl-subpanel-bg);
+    border: 1px solid rgba(0, 0, 0, 0.22);
+    border-radius: 4px;
+  }
+}
+
+/* React Flow overrides for authentic Blender SpaceNode look */
+.react-flow__pane {
+  cursor: default !important;
+}
+.react-flow__node {
+  cursor: default !important;
+}
+.react-flow__selection {
+  background: rgba(237, 87, 0, 0.08) !important;
+  border: 1px dashed #ed5700 !important;
+}
+.react-flow__controls {
+  background: var(--bl-header-bg) !important;
+  border: 1px solid var(--bl-input-border) !important;
+  border-radius: 3px !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4) !important;
+  overflow: hidden;
+}
+.react-flow__controls-button {
+  background: var(--bl-header-bg) !important;
+  border-bottom: 1px solid var(--bl-border-hard) !important;
+  fill: var(--bl-text-muted) !important;
+  color: var(--bl-text-muted) !important;
+  width: 22px !important;
+  height: 22px !important;
+}
+.react-flow__controls-button:hover {
+  background: var(--bl-btn-bg) !important;
+  fill: var(--bl-text-hi) !important;
+  color: var(--bl-text-hi) !important;
+}
+.react-flow__minimap {
+  background-color: var(--bl-header-bg) !important;
+  border: 1px solid var(--bl-input-border) !important;
+  border-radius: 3px !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4) !important;
+}
+.react-flow__attribution {
+  display: none !important;
 }

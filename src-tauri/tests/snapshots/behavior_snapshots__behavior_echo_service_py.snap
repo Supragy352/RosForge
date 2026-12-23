@@ -4,6 +4,7 @@ expression: "render_node_source(&echo_service_fixture(PackageLang::Python))"
 ---
 === src/beh_echo_service_py/beh_echo_service_py/echo_srv_node.py ===
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from example_interfaces.srv import AddTwoInts
 from std_srvs.srv import Trigger
@@ -46,7 +47,7 @@ def main(args=None):
     node = EchoSrvNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

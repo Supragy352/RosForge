@@ -556,4 +556,34 @@ mod tests {
             String::from_utf8_lossy(&status.stderr)
         );
     }
+
+    #[test]
+    fn blocks_generation_on_validation_errors_and_respects_skip_resolution() {
+        let dir = TempDir::new().unwrap();
+        let mut invalid_proj = deterministic_fixture_project(&dir.path().display().to_string());
+        invalid_proj.packages[0].name = "InvalidUpperPkg".into();
+
+        let err = apply_generate(&invalid_proj, &BTreeMap::new())
+            .expect_err("must block generation when validation errors exist");
+        assert!(err.contains("Code generation blocked"));
+
+        let mut empty_ws_proj = deterministic_fixture_project("   ");
+        empty_ws_proj.workspace_path = String::new();
+        assert!(apply_generate(&empty_ws_proj, &BTreeMap::new()).is_err());
+
+        // Verify FileResolution::Skip leaves hand-edited file intact while writing remaining files
+        let valid_proj = deterministic_fixture_project(&dir.path().display().to_string());
+        let first = apply_generate(&valid_proj, &BTreeMap::new()).expect("first generate");
+        let target_rel = "src/py_pubsub/py_pubsub/talker.py";
+        let target_path = dir.path().join(target_rel);
+        fs::write(&target_path, "# completely custom hand-edited file\n").unwrap();
+
+        // Default resolution for ModifiedOutsideRegions is Skip
+        let second = apply_generate(&first.project, &BTreeMap::new()).expect("second generate");
+        assert!(second.skipped_files.contains(&target_rel.to_string()));
+        assert_eq!(
+            fs::read_to_string(&target_path).unwrap(),
+            "# completely custom hand-edited file\n"
+        );
+    }
 }

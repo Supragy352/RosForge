@@ -359,6 +359,7 @@ fn render_python_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> 
         out.push_str("import time\n");
     }
     out.push_str("import rclpy\n");
+    out.push_str("from rclpy.executors import ExternalShutdownException\n");
     out.push_str("from rclpy.node import Node\n");
 
     if has_action_server || has_action_client {
@@ -710,7 +711,7 @@ fn render_python_node(node: &RosNode, channels: &HashMap<&str, &RosChannel>) -> 
     out.push_str(&format!("    node = {}()\n", node.class_name));
     out.push_str("    try:\n");
     out.push_str("        rclpy.spin(node)\n");
-    out.push_str("    except KeyboardInterrupt:\n");
+    out.push_str("    except (KeyboardInterrupt, ExternalShutdownException):\n");
     out.push_str("        pass\n");
     out.push_str("    finally:\n");
     out.push_str("        node.destroy_node()\n");

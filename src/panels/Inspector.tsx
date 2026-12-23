@@ -1,9 +1,14 @@
 import { useMemo, useState } from "react";
 import {
+  Box,
+  ChevronDown,
+  ChevronRight,
   Clock,
+  Cpu,
   ExternalLink,
   Play,
   Plus,
+  Radio,
   RefreshCw,
   Search,
   Sliders,
@@ -91,16 +96,22 @@ function parseParamValue(
       }
       return { ok: false, error: "Expected true or false" };
     case "int": {
-      if (!/^-?\d+$/.test(trimmed)) return { ok: false, error: "Expected integer" };
-      return { ok: true, value: { kind: "int", value: Number.parseInt(trimmed, 10) } };
+      if (!/^-?\d+$/.test(trimmed))
+        return { ok: false, error: "Expected integer" };
+      return {
+        ok: true,
+        value: { kind: "int", value: Number.parseInt(trimmed, 10) },
+      };
     }
     case "double": {
       const n = Number(trimmed);
-      if (trimmed === "" || Number.isNaN(n)) return { ok: false, error: "Expected number" };
+      if (trimmed === "" || Number.isNaN(n))
+        return { ok: false, error: "Expected number" };
       return { ok: true, value: { kind: "double", value: n } };
     }
     case "bool_array": {
-      if (!trimmed) return { ok: true, value: { kind: "bool_array", value: [] } };
+      if (!trimmed)
+        return { ok: true, value: { kind: "bool_array", value: [] } };
       const parts = trimmed.split(",").map((s) => s.trim());
       if (parts.some((p) => p !== "true" && p !== "false")) {
         return { ok: false, error: "Comma-separated true/false" };
@@ -111,18 +122,23 @@ function parseParamValue(
       };
     }
     case "int_array": {
-      if (!trimmed) return { ok: true, value: { kind: "int_array", value: [] } };
+      if (!trimmed)
+        return { ok: true, value: { kind: "int_array", value: [] } };
       const parts = trimmed.split(",").map((s) => s.trim());
       if (parts.some((p) => !/^-?\d+$/.test(p))) {
         return { ok: false, error: "Comma-separated integers" };
       }
       return {
         ok: true,
-        value: { kind: "int_array", value: parts.map((p) => Number.parseInt(p, 10)) },
+        value: {
+          kind: "int_array",
+          value: parts.map((p) => Number.parseInt(p, 10)),
+        },
       };
     }
     case "double_array": {
-      if (!trimmed) return { ok: true, value: { kind: "double_array", value: [] } };
+      if (!trimmed)
+        return { ok: true, value: { kind: "double_array", value: [] } };
       const parts = trimmed.split(",").map((s) => s.trim());
       const nums = parts.map((p) => Number(p));
       if (nums.some((n) => Number.isNaN(n))) {
@@ -131,7 +147,8 @@ function parseParamValue(
       return { ok: true, value: { kind: "double_array", value: nums } };
     }
     case "string_array": {
-      if (!trimmed) return { ok: true, value: { kind: "string_array", value: [] } };
+      if (!trimmed)
+        return { ok: true, value: { kind: "string_array", value: [] } };
       return {
         ok: true,
         value: {
@@ -141,6 +158,57 @@ function parseParamValue(
       };
     }
   }
+}
+
+function SubPanel({
+  title,
+  defaultOpen = true,
+  right,
+  children,
+}: {
+  title: string;
+  defaultOpen?: boolean;
+  right?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="bl-subpanel overflow-hidden">
+      <div className="flex h-[23px] items-center justify-between bg-[var(--bl-subpanel-header)] px-2">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex min-w-0 flex-1 items-center gap-1 text-left text-[11px] font-medium text-[var(--bl-text)]"
+        >
+          {open ? (
+            <ChevronDown className="h-3 w-3 shrink-0 text-[var(--bl-text-muted)]" />
+          ) : (
+            <ChevronRight className="h-3 w-3 shrink-0 text-[var(--bl-text-muted)]" />
+          )}
+          <span className="truncate">{title}</span>
+        </button>
+        {right && <div className="flex shrink-0 items-center gap-1">{right}</div>}
+      </div>
+      {open && <div className="space-y-2 p-2">{children}</div>}
+    </div>
+  );
+}
+
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="block space-y-0.5">
+      <span className="block text-[10.5px] text-[var(--bl-text-muted)]">
+        {label}
+      </span>
+      {children}
+    </label>
+  );
 }
 
 function PackageInspector({ pkg }: { pkg: Package }) {
@@ -179,16 +247,16 @@ function PackageInspector({ pkg }: { pkg: Package }) {
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <div className="inline-flex rounded-md border border-slate-200 p-0.5 text-[11px] dark:border-slate-800">
+        <div className="inline-flex">
           <button
             type="button"
             onClick={() => setTab("props")}
-            className={`rounded px-2.5 py-1 font-medium ${
+            className={`h-[21px] rounded-l-[3px] border border-[var(--bl-btn-border)] px-2.5 text-[11px] font-medium ${
               tab === "props"
-                ? "bg-sky-500 text-slate-950"
-                : "text-slate-500 hover:text-slate-200"
+                ? "bg-[var(--bl-accent)] text-white"
+                : "bg-[var(--bl-btn-bg)] text-[var(--bl-text-muted)]"
             }`}
           >
             Package
@@ -196,10 +264,10 @@ function PackageInspector({ pkg }: { pkg: Package }) {
           <button
             type="button"
             onClick={() => setTab("launch")}
-            className={`rounded px-2.5 py-1 font-medium ${
+            className={`h-[21px] rounded-r-[3px] border border-l-0 border-[var(--bl-btn-border)] px-2.5 text-[11px] font-medium ${
               tab === "launch"
-                ? "bg-sky-500 text-slate-950"
-                : "text-slate-500 hover:text-slate-200"
+                ? "bg-[var(--bl-accent)] text-white"
+                : "bg-[var(--bl-btn-bg)] text-[var(--bl-text-muted)]"
             }`}
           >
             Launch
@@ -214,130 +282,140 @@ function PackageInspector({ pkg }: { pkg: Package }) {
             }
           }}
           title="Delete package"
-          className="rounded p-1 text-rose-400 hover:bg-rose-500/15"
+          className="bl-btn !h-[21px] !px-1.5 text-[#ff6b78]"
         >
-          <Trash2 className="h-3.5 w-3.5" />
+          <Trash2 className="h-3 w-3" />
         </button>
       </div>
 
       {tab === "props" ? (
-        <div className="space-y-3">
-          <Field label="Package Name">
-            <input
-              type="text"
-              value={pkg.name}
-              onChange={(e) => updatePackage(pkg.id, { name: e.target.value })}
-              className="inspector-input font-mono"
-            />
-          </Field>
-
-          <div className="grid grid-cols-2 gap-2">
-            <Field label="Build Type">
-              <select
-                value={pkg.lang}
-                onChange={(e) => handleLangChange(e.target.value as PackageLang)}
-                className="inspector-input"
-              >
-                <option value="python">Python (ament_python)</option>
-                <option value="cpp">C++ (ament_cmake)</option>
-              </select>
-            </Field>
-            <Field label="Version">
+        <>
+          <SubPanel title="Package Metadata">
+            <Field label="Name">
               <input
                 type="text"
-                value={pkg.version}
-                onChange={(e) => updatePackage(pkg.id, { version: e.target.value })}
+                value={pkg.name}
+                onChange={(e) => updatePackage(pkg.id, { name: e.target.value })}
                 className="inspector-input font-mono"
               />
             </Field>
-          </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <Field label="Build Type">
+                <select
+                  value={pkg.lang}
+                  onChange={(e) =>
+                    handleLangChange(e.target.value as PackageLang)
+                  }
+                  className="inspector-input"
+                >
+                  <option value="python">ament_python</option>
+                  <option value="cpp">ament_cmake</option>
+                </select>
+              </Field>
+              <Field label="Version">
+                <input
+                  type="text"
+                  value={pkg.version}
+                  onChange={(e) =>
+                    updatePackage(pkg.id, { version: e.target.value })
+                  }
+                  className="inspector-input font-mono"
+                />
+              </Field>
+            </div>
+            <Field label="Description">
+              <textarea
+                rows={2}
+                value={pkg.description}
+                onChange={(e) =>
+                  updatePackage(pkg.id, { description: e.target.value })
+                }
+                className="inspector-input"
+              />
+            </Field>
+          </SubPanel>
 
-          <Field label="Description">
-            <textarea
-              rows={2}
-              value={pkg.description}
-              onChange={(e) => updatePackage(pkg.id, { description: e.target.value })}
-              className="inspector-input"
-            />
-          </Field>
-
-          <div className="grid grid-cols-2 gap-2">
-            <Field label="Maintainer Name">
+          <SubPanel title="Manifest & Dependencies">
+            <div className="grid grid-cols-2 gap-1.5">
+              <Field label="Maintainer">
+                <input
+                  type="text"
+                  value={pkg.maintainer.name}
+                  onChange={(e) =>
+                    updatePackage(pkg.id, {
+                      maintainer: { ...pkg.maintainer, name: e.target.value },
+                    })
+                  }
+                  className="inspector-input"
+                />
+              </Field>
+              <Field label="Email">
+                <input
+                  type="email"
+                  value={pkg.maintainer.email}
+                  onChange={(e) =>
+                    updatePackage(pkg.id, {
+                      maintainer: { ...pkg.maintainer, email: e.target.value },
+                    })
+                  }
+                  className="inspector-input"
+                />
+              </Field>
+            </div>
+            <Field label="License">
+              <select
+                value={pkg.license}
+                onChange={(e) =>
+                  updatePackage(pkg.id, { license: e.target.value })
+                }
+                className="inspector-input"
+              >
+                {LICENSES.map((lic) => (
+                  <option key={lic} value={lic}>
+                    {lic}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Extra Dependencies (comma-separated)">
               <input
                 type="text"
-                value={pkg.maintainer.name}
+                value={pkg.extraDeps.join(", ")}
                 onChange={(e) =>
                   updatePackage(pkg.id, {
-                    maintainer: { ...pkg.maintainer, name: e.target.value },
+                    extraDeps: e.target.value
+                      .split(",")
+                      .map((s) => s.trim())
+                      .filter(Boolean),
                   })
                 }
-                className="inspector-input"
+                placeholder="tf2_ros, cv_bridge"
+                className="inspector-input font-mono"
               />
             </Field>
-            <Field label="Maintainer Email">
-              <input
-                type="email"
-                value={pkg.maintainer.email}
-                onChange={(e) =>
-                  updatePackage(pkg.id, {
-                    maintainer: { ...pkg.maintainer, email: e.target.value },
-                  })
-                }
-                className="inspector-input"
-              />
-            </Field>
-          </div>
-
-          <Field label="License">
-            <select
-              value={pkg.license}
-              onChange={(e) => updatePackage(pkg.id, { license: e.target.value })}
-              className="inspector-input"
-            >
-              {LICENSES.map((lic) => (
-                <option key={lic} value={lic}>
-                  {lic}
-                </option>
-              ))}
-            </select>
-          </Field>
-
-          <Field label="Extra Dependencies (comma-separated)">
-            <input
-              type="text"
-              value={pkg.extraDeps.join(", ")}
-              onChange={(e) =>
-                updatePackage(pkg.id, {
-                  extraDeps: e.target.value
-                    .split(",")
-                    .map((s) => s.trim())
-                    .filter(Boolean),
-                })
-              }
-              placeholder="tf2_ros, cv_bridge"
-              className="inspector-input font-mono"
-            />
-          </Field>
-        </div>
+          </SubPanel>
+        </>
       ) : (
-        <div className="space-y-3">
+        <SubPanel title={`Launch (${pkg.nodes.length} nodes)`}>
           <Field label="Launch File Name">
             <input
               type="text"
               value={activeLaunch.name}
               onChange={(e) =>
-                updateLaunchFile(pkg.id, { ...activeLaunch, name: e.target.value })
+                updateLaunchFile(pkg.id, {
+                  ...activeLaunch,
+                  name: e.target.value,
+                })
               }
               className="inspector-input font-mono"
             />
           </Field>
 
-          <div className="space-y-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Launch Entries ({pkg.nodes.length} nodes)
-            </div>
+          <div className="space-y-1.5 pt-1">
             {pkg.nodes.map((node) => {
-              const entry = activeLaunch.entries.find((e) => e.nodeId === node.id) ?? {
+              const entry = activeLaunch.entries.find(
+                (e) => e.nodeId === node.id
+              ) ?? {
                 nodeId: node.id,
                 nameOverride: null,
                 namespace: null,
@@ -346,7 +424,9 @@ function PackageInspector({ pkg }: { pkg: Package }) {
               };
 
               const saveEntry = (nextEntry: typeof entry) => {
-                const exists = activeLaunch.entries.some((e) => e.nodeId === node.id);
+                const exists = activeLaunch.entries.some(
+                  (e) => e.nodeId === node.id
+                );
                 const entries = exists
                   ? activeLaunch.entries.map((e) =>
                       e.nodeId === node.id ? nextEntry : e
@@ -360,12 +440,12 @@ function PackageInspector({ pkg }: { pkg: Package }) {
               return (
                 <div
                   key={node.id}
-                  className="space-y-2 rounded-lg border border-slate-200 p-2.5 dark:border-slate-800"
+                  className="space-y-1.5 rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-node-inset)] p-2"
                 >
-                  <div className="font-mono text-xs font-bold text-sky-400">
+                  <div className="font-mono text-[11px] font-semibold text-[#70b2ff]">
                     {node.name}
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-1.5">
                     <Field label="Name Override">
                       <input
                         type="text"
@@ -398,7 +478,7 @@ function PackageInspector({ pkg }: { pkg: Package }) {
 
                   <div>
                     <div className="mb-1 flex items-center justify-between">
-                      <span className="text-[10px] font-semibold uppercase text-slate-500">
+                      <span className="text-[10px] text-[var(--bl-text-muted)]">
                         Remappings
                       </span>
                       <button
@@ -409,9 +489,9 @@ function PackageInspector({ pkg }: { pkg: Package }) {
                             remaps: [...remaps, ["/from", "/to"]],
                           })
                         }
-                        className="inline-flex items-center gap-0.5 text-[10px] text-sky-400 hover:underline"
+                        className="inline-flex items-center gap-0.5 text-[10px] text-[#70b2ff] hover:underline"
                       >
-                        <Plus className="h-3 w-3" /> Add
+                        <Plus className="h-2.5 w-2.5" /> Add
                       </button>
                     </div>
                     {remaps.map(([from, to], rIdx) => (
@@ -421,19 +501,23 @@ function PackageInspector({ pkg }: { pkg: Package }) {
                           value={from}
                           onChange={(e) => {
                             const next = remaps.map((r, i) =>
-                              i === rIdx ? ([e.target.value, r[1]] as [string, string]) : r
+                              i === rIdx
+                                ? ([e.target.value, r[1]] as [string, string])
+                                : r
                             );
                             saveEntry({ ...entry, remaps: next });
                           }}
                           className="inspector-input w-1/2 font-mono text-[11px]"
                         />
-                        <span className="text-slate-500">→</span>
+                        <span className="text-[var(--bl-text-dim)]">→</span>
                         <input
                           type="text"
                           value={to}
                           onChange={(e) => {
                             const next = remaps.map((r, i) =>
-                              i === rIdx ? ([r[0], e.target.value] as [string, string]) : r
+                              i === rIdx
+                                ? ([r[0], e.target.value] as [string, string])
+                                : r
                             );
                             saveEntry({ ...entry, remaps: next });
                           }}
@@ -447,7 +531,7 @@ function PackageInspector({ pkg }: { pkg: Package }) {
                               remaps: remaps.filter((_, i) => i !== rIdx),
                             })
                           }
-                          className="text-rose-400 hover:text-rose-300"
+                          className="text-[#ff6b78]"
                         >
                           <Trash2 className="h-3 w-3" />
                         </button>
@@ -458,7 +542,7 @@ function PackageInspector({ pkg }: { pkg: Package }) {
               );
             })}
           </div>
-        </div>
+        </SubPanel>
       )}
     </div>
   );
@@ -501,25 +585,36 @@ function PortRowEditor({
     if (next === "custom") {
       qos = { preset: "custom", ...customQos };
     } else {
-      qos = { preset: next as "default" | "sensor_data" | "services_default" | "system_default" };
+      qos = {
+        preset: next as
+          | "default"
+          | "sensor_data"
+          | "services_default"
+          | "system_default",
+      };
     }
     updatePort(pkgId, nodeId, port.id, { qos });
   };
 
   return (
-    <div className="rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-800">
+    <div className="rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] p-1.5 text-[11px]">
       <div className="flex items-center justify-between gap-1">
         <button
           type="button"
           onClick={() => setExpanded(!expanded)}
           className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
         >
-          <span className="rounded bg-slate-200 px-1 py-0.5 font-mono text-[9px] uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          {expanded ? (
+            <ChevronDown className="h-3 w-3 shrink-0 text-[var(--bl-text-dim)]" />
+          ) : (
+            <ChevronRight className="h-3 w-3 shrink-0 text-[var(--bl-text-dim)]" />
+          )}
+          <span className="rounded-[2px] bg-[var(--bl-btn-bg)] px-1 py-[1px] font-mono text-[9px] uppercase text-[var(--bl-text-muted)]">
             {port.kind}
           </span>
           <span className="truncate font-mono text-[11px]">{channelName}</span>
           {behBadge && (
-            <span className="shrink-0 rounded bg-violet-500/20 px-1 py-0.5 font-mono text-[9px] font-semibold text-violet-600 dark:text-violet-300">
+            <span className="shrink-0 rounded-[2px] bg-[var(--bl-accent)]/30 px-1 py-[1px] font-mono text-[9px] text-[#9ec3ff]">
               {behBadge}
             </span>
           )}
@@ -527,7 +622,7 @@ function PortRowEditor({
         <button
           type="button"
           onClick={() => deletePort(pkgId, nodeId, port.id)}
-          className="rounded p-0.5 text-rose-400 hover:bg-rose-500/15"
+          className="rounded-[2px] p-0.5 text-[#ff6b78] hover:bg-white/[0.06]"
           title="Delete port"
         >
           <Trash2 className="h-3 w-3" />
@@ -535,8 +630,8 @@ function PortRowEditor({
       </div>
 
       {expanded && (
-        <div className="mt-2 space-y-2 border-t border-slate-200 pt-2 dark:border-slate-800">
-          <Field label="QoS Preset">
+        <div className="mt-2 space-y-2 border-t border-[var(--bl-input-border)] pt-2">
+          <Field label="QoS Profile">
             <select
               value={presetValue}
               onChange={(e) => setPreset(e.target.value)}
@@ -562,7 +657,10 @@ function PortRowEditor({
                       qos: {
                         preset: "custom",
                         ...customQos,
-                        depth: Math.max(1, Number.parseInt(e.target.value || "1", 10)),
+                        depth: Math.max(
+                          1,
+                          Number.parseInt(e.target.value || "1", 10)
+                        ),
                       },
                     })
                   }
@@ -671,8 +769,8 @@ function TimerRowEditor({
       : Number((1000 / Math.max(1, timer.periodMs)).toFixed(2));
 
   return (
-    <div className="space-y-2 rounded-lg border border-slate-200 p-2 dark:border-slate-800">
-      <div className="flex items-center gap-1.5">
+    <div className="space-y-1.5 rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] p-1.5">
+      <div className="flex items-center gap-1">
         <input
           type="text"
           value={timer.name}
@@ -697,23 +795,23 @@ function TimerRowEditor({
           }}
           className="inspector-input w-16 font-mono text-[11px]"
         />
-        <span className="font-mono text-[10px] text-slate-500">{timerUnit}</span>
+        <span className="font-mono text-[10px] text-[var(--bl-text-dim)]">
+          {timerUnit}
+        </span>
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold transition ${
-            behBadge
-              ? "border-violet-500/40 bg-violet-500/20 text-violet-600 dark:text-violet-300"
-              : "border-slate-300 text-slate-500 hover:border-violet-400 dark:border-slate-700"
+          className={`bl-btn !h-[21px] !px-1.5 font-mono !text-[9.5px] ${
+            behBadge ? "!border-[var(--bl-accent)] !bg-[var(--bl-accent)] !text-white" : ""
           }`}
           title="Configure timer behavior template"
         >
-          {behBadge ?? "Behavior"}
+          {behBadge ?? "Mod"}
         </button>
         <button
           type="button"
           onClick={() => deleteTimer(pkgId, node.id, timer.id)}
-          className="rounded p-1 text-rose-400 hover:bg-rose-500/15"
+          className="rounded-[2px] p-1 text-[#ff6b78] hover:bg-white/[0.06]"
         >
           <Trash2 className="h-3 w-3" />
         </button>
@@ -749,8 +847,8 @@ function ParamRowEditor({
   const [parseErr, setParseErr] = useState<string | null>(null);
 
   return (
-    <div className="space-y-1.5 rounded-lg border border-slate-200 p-2 dark:border-slate-800">
-      <div className="flex items-center gap-1.5">
+    <div className="space-y-1.5 rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] p-1.5">
+      <div className="flex items-center gap-1">
         <input
           type="text"
           value={param.name}
@@ -772,7 +870,7 @@ function ParamRowEditor({
               default: nextVal,
             });
           }}
-          className="inspector-input w-28 text-[11px]"
+          className="inspector-input w-24 text-[11px]"
         >
           {PARAM_TYPES.map((t) => (
             <option key={t} value={t}>
@@ -783,14 +881,14 @@ function ParamRowEditor({
         <button
           type="button"
           onClick={() => deleteParam(pkgId, nodeId, param.id)}
-          className="rounded p-1 text-rose-400 hover:bg-rose-500/15"
+          className="rounded-[2px] p-1 text-[#ff6b78] hover:bg-white/[0.06]"
         >
           <Trash2 className="h-3 w-3" />
         </button>
       </div>
 
       {param.type === "bool" ? (
-        <label className="flex items-center gap-2 text-[11px]">
+        <label className="flex items-center gap-2 text-[11px] text-[var(--bl-text-muted)]">
           <input
             type="checkbox"
             checked={param.default.kind === "bool" && param.default.value}
@@ -821,10 +919,12 @@ function ParamRowEditor({
             }}
             placeholder="Default value"
             className={`inspector-input font-mono text-[11px] ${
-              parseErr ? "!border-rose-500" : ""
+              parseErr ? "!border-[#ff596c]" : ""
             }`}
           />
-          {parseErr && <div className="mt-0.5 text-[10px] text-rose-400">{parseErr}</div>}
+          {parseErr && (
+            <div className="mt-0.5 text-[10px] text-[#ff6b78]">{parseErr}</div>
+          )}
         </div>
       )}
 
@@ -853,7 +953,6 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
   const [timerUnit, setTimerUnit] = useState<"ms" | "hz">("ms");
 
   const pkg = project?.packages.find((p) => p.id === pkgId) ?? null;
-
   const channelsById = useMemo(
     () => new Map((project?.channels ?? []).map((c) => [c.id, c])),
     [project?.channels]
@@ -871,10 +970,10 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       <div className="flex items-center justify-between gap-1">
-        <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
-          ROS Node
+        <span className="font-mono text-[11px] font-semibold text-[var(--bl-text-hi)]">
+          {node.name}
         </span>
         <div className="flex items-center gap-1">
           {pkg && (
@@ -884,34 +983,34 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
                 disabled={building}
                 onClick={() => void runSingleNode(pkg, node)}
                 title={`Run node (ros2 run ${pkg.name} ${node.executable || node.name})`}
-                className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-600 hover:bg-emerald-500/20 disabled:opacity-40 dark:text-emerald-300"
+                className="bl-btn !h-[20px] !px-2 !text-[10px]"
               >
-                <Play className="h-2.5 w-2.5" />
+                <Play className="h-2.5 w-2.5 text-[#78f244]" />
                 Run
               </button>
               <button
                 type="button"
                 onClick={() => void openNodeSource(pkg, node)}
                 title="Open generated source file in external editor"
-                className="inline-flex items-center gap-1 rounded border border-slate-300 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="bl-btn !h-[20px] !px-2 !text-[10px]"
               >
-                <ExternalLink className="h-2.5 w-2.5" />
-                Code
+                <ExternalLink className="h-2.5 w-2.5 text-[#70b2ff]" />
+                Source
               </button>
             </>
           )}
           <button
             type="button"
             onClick={() => deleteNode(pkgId, node.id)}
-            className="rounded p-1 text-rose-400 hover:bg-rose-500/15"
+            className="bl-btn !h-[20px] !px-1.5 text-[#ff6b78]"
             title="Delete node"
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            <Trash2 className="h-3 w-3" />
           </button>
         </div>
       </div>
 
-      <div className="space-y-2.5">
+      <SubPanel title="Node Identity">
         <Field label="Node Name">
           <input
             type="text"
@@ -920,7 +1019,7 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
             className="inspector-input font-mono"
           />
         </Field>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-1.5">
           <Field label="Executable">
             <input
               type="text"
@@ -942,7 +1041,7 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
             />
           </Field>
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-1.5">
           <Field label="Namespace">
             <input
               type="text"
@@ -955,68 +1054,72 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
             />
           </Field>
           <Field label="Ownership">
-            <div className="rounded-md border border-slate-200 bg-slate-100 px-2.5 py-1.5 font-mono text-xs capitalize dark:border-slate-800 dark:bg-slate-950">
+            <div className="rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] px-2 py-[3px] font-mono text-[11px] capitalize text-[var(--bl-text-muted)]">
               {node.ownership}
             </div>
           </Field>
         </div>
-      </div>
+      </SubPanel>
 
-      {/* Ports (F1.15 & F3.3) */}
-      <div className="space-y-1.5 border-t border-slate-200 pt-3 dark:border-slate-800">
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-          Ports ({node.ports.length}) — click for QoS &amp; Behavior
-        </div>
+      <SubPanel title={`Sockets & Behaviors (${node.ports.length})`}>
         {node.ports.length === 0 ? (
-          <div className="text-[11px] text-slate-500">
-            Drag handles on canvas to wire ports.
+          <div className="text-[10.5px] text-[var(--bl-text-dim)]">
+            Drag from a node socket to wire topics, services, or actions.
           </div>
         ) : (
-          node.ports.map((pt) => (
-            <PortRowEditor
-              key={pt.id}
-              pkgId={pkgId}
-              node={node}
-              port={pt}
-              channel={channelsById.get(pt.channelId)}
-              channelsById={channelsById}
-            />
-          ))
+          <div className="space-y-1">
+            {node.ports.map((pt) => (
+              <PortRowEditor
+                key={pt.id}
+                pkgId={pkgId}
+                node={node}
+                port={pt}
+                channel={channelsById.get(pt.channelId)}
+                channelsById={channelsById}
+              />
+            ))}
+          </div>
         )}
-      </div>
+      </SubPanel>
 
-      {/* Parameters (F1.16) */}
-      <div className="space-y-1.5 border-t border-slate-200 pt-3 dark:border-slate-800">
-        <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-            <Sliders className="h-3 w-3" />
-            Parameters ({node.params.length})
-          </span>
+      <SubPanel
+        title={`Parameters (${node.params.length})`}
+        right={
           <button
             type="button"
             onClick={() => addParam(pkgId, node.id)}
-            className="inline-flex items-center gap-0.5 text-[11px] font-medium text-sky-400 hover:underline"
+            className="bl-btn !h-[18px] !px-1.5 !text-[10px]"
           >
-            <Plus className="h-3 w-3" /> Add
+            <Plus className="h-2.5 w-2.5" /> Add
           </button>
-        </div>
-        {node.params.map((pr) => (
-          <ParamRowEditor key={pr.id} pkgId={pkgId} nodeId={node.id} param={pr} />
-        ))}
-      </div>
+        }
+      >
+        {node.params.length === 0 ? (
+          <div className="text-[10.5px] text-[var(--bl-text-dim)]">
+            No parameters declared.
+          </div>
+        ) : (
+          <div className="space-y-1">
+            {node.params.map((pr) => (
+              <ParamRowEditor
+                key={pr.id}
+                pkgId={pkgId}
+                nodeId={node.id}
+                param={pr}
+              />
+            ))}
+          </div>
+        )}
+      </SubPanel>
 
-      {/* Timers (F1.17) */}
-      <div className="space-y-1.5 border-t border-slate-200 pt-3 dark:border-slate-800">
-        <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-            <Clock className="h-3 w-3" />
-            Timers ({node.timers.length})
-          </span>
-          <div className="flex items-center gap-2">
+      <SubPanel
+        title={`Timers (${node.timers.length})`}
+        right={
+          <>
             <button
               type="button"
               onClick={() => setTimerUnit(timerUnit === "ms" ? "hz" : "ms")}
-              className="rounded border border-slate-300 px-1.5 py-0.5 font-mono text-[10px] dark:border-slate-700"
+              className="bl-btn !h-[18px] !px-1.5 font-mono !text-[9.5px]"
               title="Toggle ms / Hz"
             >
               {timerUnit}
@@ -1024,23 +1127,32 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
             <button
               type="button"
               onClick={() => addTimer(pkgId, node.id)}
-              className="inline-flex items-center gap-0.5 text-[11px] font-medium text-sky-400 hover:underline"
+              className="bl-btn !h-[18px] !px-1.5 !text-[10px]"
             >
-              <Plus className="h-3 w-3" /> Add
+              <Plus className="h-2.5 w-2.5" /> Add
             </button>
+          </>
+        }
+      >
+        {node.timers.length === 0 ? (
+          <div className="text-[10.5px] text-[var(--bl-text-dim)]">
+            No wall timers configured.
           </div>
-        </div>
-        {node.timers.map((timer) => (
-          <TimerRowEditor
-            key={timer.id}
-            pkgId={pkgId}
-            node={node}
-            timer={timer}
-            timerUnit={timerUnit}
-            channelsById={channelsById}
-          />
-        ))}
-      </div>
+        ) : (
+          <div className="space-y-1">
+            {node.timers.map((timer) => (
+              <TimerRowEditor
+                key={timer.id}
+                pkgId={pkgId}
+                node={node}
+                timer={timer}
+                timerUnit={timerUnit}
+                channelsById={channelsById}
+              />
+            ))}
+          </div>
+        )}
+      </SubPanel>
     </div>
   );
 }
@@ -1073,72 +1185,72 @@ function ChannelInspector({ channel }: { channel: RosChannel }) {
   }, [catalog, channel.kind, typeSearch]);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
-          {channel.kind} Channel
+        <span className="font-mono text-[11px] font-semibold uppercase text-[var(--bl-text-hi)]">
+          {channel.kind}
         </span>
         <button
           type="button"
           onClick={() => deleteChannel(channel.id)}
-          className="rounded p-1 text-rose-400 hover:bg-rose-500/15"
+          className="bl-btn !h-[20px] !px-1.5 text-[#ff6b78]"
           title="Delete channel"
         >
-          <Trash2 className="h-3.5 w-3.5" />
+          <Trash2 className="h-3 w-3" />
         </button>
       </div>
 
-      <Field label="Channel Name">
-        <input
-          type="text"
-          value={channel.name}
-          onChange={(e) => updateChannel(channel.id, { name: e.target.value })}
-          placeholder="/chatter"
-          className="inspector-input font-mono"
-        />
-      </Field>
+      <SubPanel title="Channel Properties">
+        <Field label="Channel Name">
+          <input
+            type="text"
+            value={channel.name}
+            onChange={(e) => updateChannel(channel.id, { name: e.target.value })}
+            placeholder="/chatter"
+            className="inspector-input font-mono"
+          />
+        </Field>
+        <Field label="Interface Type">
+          <input
+            type="text"
+            value={channel.type}
+            onChange={(e) => updateChannel(channel.id, { type: e.target.value })}
+            placeholder="std_msgs/msg/String"
+            className="inspector-input font-mono"
+          />
+        </Field>
+      </SubPanel>
 
-      <Field label="Interface Type">
-        <input
-          type="text"
-          value={channel.type}
-          onChange={(e) => updateChannel(channel.id, { type: e.target.value })}
-          placeholder="std_msgs/msg/String"
-          className="inspector-input font-mono"
-        />
-      </Field>
-
-      {/* Fuzzy Interface Type Picker (F1.14, F1.18) */}
-      <div className="space-y-1.5 rounded-lg border border-slate-200 p-2 dark:border-slate-800">
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] font-semibold uppercase text-slate-500">
-            Interface Catalog {catalog ? `(${catalog.source})` : ""}
-          </span>
+      <SubPanel
+        title={`Interface Catalog${catalog ? ` (${catalog.source})` : ""}`}
+        right={
           <button
             type="button"
             disabled={loadingCatalog}
             onClick={() => void loadCatalog(true)}
-            className="inline-flex items-center gap-1 text-[10px] text-sky-400 hover:underline disabled:opacity-50"
+            className="bl-btn !h-[18px] !px-1.5 !text-[10px]"
           >
-            <RefreshCw className={`h-3 w-3 ${loadingCatalog ? "animate-spin" : ""}`} />
-            Refresh
+            <RefreshCw
+              className={`h-2.5 w-2.5 ${loadingCatalog ? "animate-spin" : ""}`}
+            />
+            Sync
           </button>
-        </div>
-
-        <div className="flex items-center gap-1.5 rounded border border-slate-300 bg-slate-50 px-2 py-1 dark:border-slate-700 dark:bg-slate-950">
-          <Search className="h-3 w-3 text-slate-400" />
+        }
+      >
+        <div className="flex items-center gap-1.5 rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] px-2 py-1">
+          <Search className="h-3 w-3 text-[var(--bl-text-dim)]" />
           <input
             type="text"
             value={typeSearch}
             onChange={(e) => setTypeSearch(e.target.value)}
-            placeholder={`Search ${channel.kind} types…`}
-            className="flex-1 bg-transparent text-xs outline-none"
+            placeholder={`Filter ${channel.kind} interfaces…`}
+            className="flex-1 bg-transparent text-[11px] outline-none"
           />
         </div>
 
-        <div className="max-h-56 space-y-0.5 overflow-y-auto">
+        <div className="max-h-56 space-y-[1px] overflow-y-auto rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] p-0.5">
           {candidates.length === 0 ? (
-            <div className="py-2 text-center text-[11px] text-slate-500">
+            <div className="py-2 text-center text-[10.5px] text-[var(--bl-text-dim)]">
               {catalog ? "No matching types" : "Loading catalog…"}
             </div>
           ) : (
@@ -1147,10 +1259,10 @@ function ChannelInspector({ channel }: { channel: RosChannel }) {
                 key={iface}
                 type="button"
                 onClick={() => updateChannel(channel.id, { type: iface })}
-                className={`block w-full truncate rounded px-2 py-1 text-left font-mono text-[11px] ${
+                className={`block w-full truncate rounded-[2px] px-2 py-[3px] text-left font-mono text-[10.5px] ${
                   channel.type === iface
-                    ? "bg-sky-500/20 font-semibold text-sky-400"
-                    : "hover:bg-slate-100 dark:hover:bg-slate-800"
+                    ? "bg-[var(--bl-accent)] text-white"
+                    : "text-[var(--bl-text)] hover:bg-white/[0.06]"
                 }`}
               >
                 {iface}
@@ -1158,19 +1270,8 @@ function ChannelInspector({ channel }: { channel: RosChannel }) {
             ))
           )}
         </div>
-      </div>
+      </SubPanel>
     </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block space-y-1">
-      <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-        {label}
-      </span>
-      {children}
-    </label>
   );
 }
 
@@ -1197,27 +1298,84 @@ export function Inspector() {
       ? project?.channels.find((c) => c.id === selected.id)
       : undefined;
 
+  const activeCategory = selectedPkg
+    ? "package"
+    : selectedNodeInfo
+      ? "node"
+      : selectedChannel
+        ? "channel"
+        : "none";
+
   return (
-    <aside className="flex w-80 shrink-0 flex-col border-l border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <div className="border-b border-slate-200 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:text-slate-400">
-        Inspector
+    <aside className="bl-area flex w-[314px] shrink-0 select-none">
+      {/* Blender Signature Vertical Properties Context Tab Gutter (`26px`) */}
+      <div
+        style={{ backgroundColor: "var(--bl-header-bg)" }}
+        className="flex w-[26px] shrink-0 flex-col items-center gap-1 border-r border-[var(--bl-border-hard)] pt-8"
+      >
+        <span
+          title="Package Properties"
+          className={`flex h-[22px] w-[20px] items-center justify-center rounded-[3px] ${
+            activeCategory === "package"
+              ? "bg-[var(--bl-panel-bg)] text-[#ed9e5c]"
+              : "text-[var(--bl-text-dim)]"
+          }`}
+        >
+          <Box className="h-3.5 w-3.5" />
+        </span>
+        <span
+          title="Node Properties"
+          className={`flex h-[22px] w-[20px] items-center justify-center rounded-[3px] ${
+            activeCategory === "node"
+              ? "bg-[var(--bl-panel-bg)] text-[#63c763]"
+              : "text-[var(--bl-text-dim)]"
+          }`}
+        >
+          <Cpu className="h-3.5 w-3.5" />
+        </span>
+        <span
+          title="Channel Properties"
+          className={`flex h-[22px] w-[20px] items-center justify-center rounded-[3px] ${
+            activeCategory === "channel"
+              ? "bg-[var(--bl-panel-bg)] text-[#70b2ff]"
+              : "text-[var(--bl-text-dim)]"
+          }`}
+        >
+          <Radio className="h-3.5 w-3.5" />
+        </span>
+        <span
+          title="Timers & Modifiers"
+          className="flex h-[22px] w-[20px] items-center justify-center rounded-[3px] text-[var(--bl-text-dim)]"
+        >
+          <Clock className="h-3.5 w-3.5" />
+        </span>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        {selectedPkg ? (
-          <PackageInspector pkg={selectedPkg} />
-        ) : selectedNodeInfo ? (
-          <NodeInspector
-            pkgId={selectedNodeInfo.pkgId}
-            node={selectedNodeInfo.node}
-          />
-        ) : selectedChannel ? (
-          <ChannelInspector channel={selectedChannel} />
-        ) : (
-          <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
-            Select a package, node, or channel on the canvas to inspect and edit its
-            properties.
-          </div>
-        )}
+
+      {/* Main Properties Pane */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="bl-area-header flex shrink-0 items-center gap-1.5 px-2.5">
+          <Sliders className="h-3.5 w-3.5 text-[var(--bl-text-muted)]" />
+          <span className="text-[11px] font-medium text-[var(--bl-text)]">
+            Properties
+          </span>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          {selectedPkg ? (
+            <PackageInspector pkg={selectedPkg} />
+          ) : selectedNodeInfo ? (
+            <NodeInspector
+              pkgId={selectedNodeInfo.pkgId}
+              node={selectedNodeInfo.node}
+            />
+          ) : selectedChannel ? (
+            <ChannelInspector channel={selectedChannel} />
+          ) : (
+            <div className="py-8 text-center text-[11px] text-[var(--bl-text-dim)]">
+              Select a package, node, or channel in the Node Editor or Outliner.
+            </div>
+          )}
+        </div>
       </div>
     </aside>
   );

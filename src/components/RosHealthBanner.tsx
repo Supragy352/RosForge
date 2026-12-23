@@ -14,41 +14,39 @@ export function RosHealthBanner() {
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-900 dark:text-amber-200"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-[#9e6514] bg-[#3d280a] px-3 py-1.5 text-[11px] text-[#ffe1ad]"
     >
-      <div className="flex min-w-0 items-start gap-2.5">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-        <div className="min-w-0">
-          <div className="font-medium">
+      <div className="flex min-w-0 items-center gap-2">
+        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#ffa028]" />
+        <div className="min-w-0 truncate">
+          <span className="font-medium">
             ROS 2 environment not detected — {rosHealth.message}
-          </div>
-          <div className="mt-0.5 truncate text-xs text-amber-800/80 dark:text-amber-300/80">
-            Configured setup script:{" "}
-            <code className="rounded bg-amber-500/15 px-1 py-0.5 font-mono">
-              {rosHealth.rosSetupPath}
-            </code>
-            {rosHealth.detail ? ` · ${rosHealth.detail}` : ""}
-          </div>
+          </span>{" "}
+          <code className="rounded-[2px] bg-black/30 px-1 py-[1px] font-mono text-[10px]">
+            {rosHealth.rosSetupPath}
+          </code>
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1.5">
         <button
           type="button"
           onClick={() => void refreshRosHealth()}
           disabled={checkingHealth}
-          className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-xs font-medium hover:bg-amber-500/25 disabled:opacity-50"
+          className="bl-btn !h-[20px]"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${checkingHealth ? "animate-spin" : ""}`} />
+          <RefreshCw
+            className={`h-3 w-3 ${checkingHealth ? "animate-spin" : ""}`}
+          />
           Retry
         </button>
         <button
           type="button"
           onClick={() => setSettingsOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-md bg-amber-500 px-2.5 py-1 text-xs font-medium text-slate-950 hover:bg-amber-400"
+          className="bl-btn-primary !h-[20px]"
         >
-          <SettingsIcon className="h-3.5 w-3.5" />
-          Configure ROS Path
+          <SettingsIcon className="h-3 w-3" />
+          Configure Path
         </button>
       </div>
     </div>

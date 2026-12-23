@@ -1,50 +1,69 @@
-import type { DragEvent } from "react";
-import { Box, Cpu, Radio, Wrench, Zap } from "lucide-react";
+import { useState, type DragEvent } from "react";
+import {
+  Box,
+  ChevronDown,
+  ChevronRight,
+  Cpu,
+  Layers,
+  Radio,
+  Wrench,
+  Zap,
+} from "lucide-react";
 import { channelColorForType } from "../canvas/channelColors";
 import { useProjectStore } from "../store/useProjectStore";
 
-const PALETTE_ITEMS = [
+const PALETTE_GROUPS = [
   {
-    id: "package_python",
-    label: "Python Package",
-    hint: "ament_python",
-    icon: Box,
-    accent: "text-amber-400",
+    title: "Containers",
+    items: [
+      {
+        id: "package_python",
+        label: "Python Package",
+        hint: "py",
+        icon: Box,
+        dot: "#b38340",
+      },
+      {
+        id: "package_cpp",
+        label: "C++ Package",
+        hint: "cpp",
+        icon: Box,
+        dot: "#4b82b8",
+      },
+    ],
   },
   {
-    id: "package_cpp",
-    label: "C++ Package",
-    hint: "ament_cmake",
-    icon: Box,
-    accent: "text-indigo-400",
-  },
-  {
-    id: "node",
-    label: "ROS Node",
-    hint: "Drop in package",
-    icon: Cpu,
-    accent: "text-emerald-400",
-  },
-  {
-    id: "topic",
-    label: "Topic",
-    hint: "pub / sub",
-    icon: Radio,
-    accent: "text-sky-400",
-  },
-  {
-    id: "service",
-    label: "Service",
-    hint: "req / res",
-    icon: Wrench,
-    accent: "text-pink-400",
-  },
-  {
-    id: "action",
-    label: "Action",
-    hint: "goal / feedback",
-    icon: Zap,
-    accent: "text-teal-400",
+    title: "Nodes & Channels",
+    items: [
+      {
+        id: "node",
+        label: "ROS Node",
+        hint: "N",
+        icon: Cpu,
+        dot: "#63c763",
+      },
+      {
+        id: "topic",
+        label: "Topic",
+        hint: "T",
+        icon: Radio,
+        dot: "#70b2ff",
+      },
+      {
+        id: "service",
+        label: "Service",
+        hint: "srv",
+        icon: Wrench,
+        dot: "#cca6d6",
+      },
+      {
+        id: "action",
+        label: "Action",
+        hint: "act",
+        icon: Zap,
+        dot: "#00d6a3",
+      },
+    ],
   },
 ] as const;
 
@@ -56,6 +75,9 @@ export function Palette() {
   const addPackage = useProjectStore((s) => s.addPackage);
   const addNode = useProjectStore((s) => s.addNode);
   const addChannel = useProjectStore((s) => s.addChannel);
+
+  const [addOpen, setAddOpen] = useState(true);
+  const [outlinerOpen, setOutlinerOpen] = useState(true);
 
   const onDragStart = (e: DragEvent, itemId: string) => {
     e.dataTransfer.setData("application/rosforge-item", itemId);
@@ -80,117 +102,197 @@ export function Palette() {
   };
 
   return (
-    <aside className="flex w-56 shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <div className="border-b border-slate-200 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:text-slate-400">
-        Palette
-      </div>
-
-      <div className="space-y-1.5 p-2.5">
-        {PALETTE_ITEMS.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              draggable={Boolean(project)}
-              disabled={!project}
-              onDragStart={(e) => onDragStart(e, item.id)}
-              onClick={() => handleQuickClick(item.id)}
-              className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-left text-xs transition hover:border-sky-500/60 hover:bg-sky-500/5 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-sky-500/60"
-            >
-              <span className="flex items-center gap-2 font-medium text-slate-800 dark:text-slate-200">
-                <Icon className={`h-3.5 w-3.5 ${item.accent}`} />
-                {item.label}
-              </span>
-              <span className="font-mono text-[10px] text-slate-400">{item.hint}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Workspace Outline */}
-      <div className="mt-1 flex min-h-0 flex-1 flex-col border-t border-slate-200 dark:border-slate-800">
-        <div className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          Outline
+    <aside className="bl-area flex w-[212px] shrink-0 flex-col select-none">
+      {/* Blender Editor Area Header */}
+      <div className="bl-area-header flex shrink-0 items-center justify-between px-2.5">
+        <div className="flex items-center gap-1.5">
+          <Layers className="h-3.5 w-3.5 text-[var(--bl-text-muted)]" />
+          <span className="text-[11px] font-medium text-[var(--bl-text)]">
+            Outliner
+          </span>
         </div>
-        <div className="flex-1 space-y-2 overflow-y-auto px-2.5 pb-3 text-xs">
-          {!project ? (
-            <div className="px-1 text-[11px] text-slate-500">No workspace open</div>
-          ) : (
-            <>
-              <div>
-                <div className="mb-1 px-1 text-[10px] font-semibold uppercase text-slate-400">
-                  Packages ({project.packages.length})
+        <span className="font-mono text-[9.5px] text-[var(--bl-text-dim)]">
+          Shift+A
+        </span>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-1.5 space-y-1.5">
+        {/* Add Shelf Subpanel */}
+        <div className="bl-subpanel overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setAddOpen((v) => !v)}
+            className="flex h-[22px] w-full items-center gap-1 bg-[var(--bl-subpanel-header)] px-2 text-left text-[11px] font-medium text-[var(--bl-text)]"
+          >
+            {addOpen ? (
+              <ChevronDown className="h-3 w-3 text-[var(--bl-text-muted)]" />
+            ) : (
+              <ChevronRight className="h-3 w-3 text-[var(--bl-text-muted)]" />
+            )}
+            <span>Add Nodes</span>
+          </button>
+
+          {addOpen && (
+            <div className="space-y-1.5 p-1.5">
+              {PALETTE_GROUPS.map((grp) => (
+                <div key={grp.title} className="space-y-[2px]">
+                  <div className="px-1 text-[9.5px] font-medium text-[var(--bl-text-dim)]">
+                    {grp.title}
+                  </div>
+                  {grp.items.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        draggable={Boolean(project)}
+                        disabled={!project}
+                        onDragStart={(e) => onDragStart(e, item.id)}
+                        onClick={() => handleQuickClick(item.id)}
+                        className="flex h-[22px] w-full items-center justify-between rounded-[2px] border border-transparent bg-[var(--bl-input-bg)] px-2 text-left text-[11px] text-[var(--bl-text)] hover:border-[var(--bl-input-border)] hover:bg-[var(--bl-btn-bg)] disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <span
+                            style={{ backgroundColor: item.dot }}
+                            className="h-2 w-2 shrink-0 rounded-full"
+                          />
+                          <Icon className="h-3 w-3 text-[var(--bl-text-muted)]" />
+                          <span>{item.label}</span>
+                        </span>
+                        <span className="font-mono text-[9.5px] text-[var(--bl-text-dim)]">
+                          {item.hint}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-                {project.packages.map((pkg) => (
-                  <div key={pkg.id} className="mb-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelected({ kind: "package", id: pkg.id });
-                        requestFocusTarget(pkg.id);
-                      }}
-                      className={`flex w-full items-center justify-between rounded px-1.5 py-1 text-left font-mono text-[11px] ${
-                        selected?.id === pkg.id
-                          ? "bg-sky-500/20 text-sky-400"
-                          : "hover:bg-slate-100 dark:hover:bg-slate-800"
-                      }`}
-                    >
-                      <span className="truncate">{pkg.name}</span>
-                      <span className="text-[9px] uppercase text-slate-500">
-                        {pkg.lang === "python" ? "py" : "cpp"}
-                      </span>
-                    </button>
-                    <div className="ml-3 mt-0.5 space-y-0.5 border-l border-slate-200 pl-2 dark:border-slate-800">
-                      {pkg.nodes.map((node) => (
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Blender Outliner Scene Hierarchy */}
+        <div className="bl-subpanel flex min-h-0 flex-1 flex-col overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setOutlinerOpen((v) => !v)}
+            className="flex h-[22px] shrink-0 items-center gap-1 bg-[var(--bl-subpanel-header)] px-2 text-left text-[11px] font-medium text-[var(--bl-text)]"
+          >
+            {outlinerOpen ? (
+              <ChevronDown className="h-3 w-3 text-[var(--bl-text-muted)]" />
+            ) : (
+              <ChevronRight className="h-3 w-3 text-[var(--bl-text-muted)]" />
+            )}
+            <span>Scene Tree</span>
+          </button>
+
+          {outlinerOpen && (
+            <div className="flex-1 overflow-y-auto bg-[var(--bl-input-bg)] py-1 text-[11px]">
+              {!project ? (
+                <div className="px-2.5 py-2 text-[10.5px] text-[var(--bl-text-dim)]">
+                  No workspace loaded
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <div>
+                    <div className="px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-[var(--bl-text-dim)]">
+                      Packages ({project.packages.length})
+                    </div>
+                    {project.packages.map((pkg) => {
+                      const pkgSel = selected?.id === pkg.id;
+                      return (
+                        <div key={pkg.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelected({ kind: "package", id: pkg.id });
+                              requestFocusTarget(pkg.id);
+                            }}
+                            className={`flex h-[20px] w-full items-center justify-between px-2 text-left font-mono text-[11px] ${
+                              pkgSel
+                                ? "bg-[var(--bl-accent)] text-white"
+                                : "text-[var(--bl-text)] hover:bg-white/[0.05]"
+                            }`}
+                          >
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <span
+                                className="h-2 w-2 shrink-0 rounded-[1px]"
+                                style={{
+                                  backgroundColor:
+                                    pkg.lang === "python" ? "#b38340" : "#4b82b8",
+                                }}
+                              />
+                              <span className="truncate">{pkg.name}</span>
+                            </span>
+                            <span className="text-[9px] uppercase opacity-65">
+                              {pkg.lang === "python" ? "py" : "cpp"}
+                            </span>
+                          </button>
+
+                          {pkg.nodes.map((node) => {
+                            const nodeSel = selected?.id === node.id;
+                            return (
+                              <button
+                                key={node.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelected({
+                                    kind: "node",
+                                    id: node.id,
+                                    packageId: pkg.id,
+                                  });
+                                  requestFocusTarget(node.id);
+                                }}
+                                className={`flex h-[19px] w-full items-center gap-1.5 pl-5 pr-2 text-left font-mono text-[10.5px] ${
+                                  nodeSel
+                                    ? "bg-[var(--bl-accent)] text-white"
+                                    : "text-[var(--bl-text-muted)] hover:bg-white/[0.05] hover:text-[var(--bl-text)]"
+                                }`}
+                              >
+                                <Cpu className="h-2.5 w-2.5 shrink-0 opacity-70" />
+                                <span className="truncate">{node.name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div>
+                    <div className="px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-[var(--bl-text-dim)]">
+                      Channels ({project.channels.length})
+                    </div>
+                    {project.channels.map((ch) => {
+                      const chSel = selected?.id === ch.id;
+                      return (
                         <button
-                          key={node.id}
+                          key={ch.id}
                           type="button"
                           onClick={() => {
-                            setSelected({ kind: "node", id: node.id, packageId: pkg.id });
-                            requestFocusTarget(node.id);
+                            setSelected({ kind: "channel", id: ch.id });
+                            requestFocusTarget(ch.id);
                           }}
-                          className={`block w-full truncate rounded px-1.5 py-0.5 text-left font-mono text-[11px] ${
-                            selected?.id === node.id
-                              ? "bg-sky-500/20 text-sky-400"
-                              : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                          className={`flex h-[20px] w-full items-center gap-1.5 px-2 text-left font-mono text-[10.5px] ${
+                            chSel
+                              ? "bg-[var(--bl-accent)] text-white"
+                              : "text-[var(--bl-text-muted)] hover:bg-white/[0.05] hover:text-[var(--bl-text)]"
                           }`}
                         >
-                          {node.name}
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{
+                              backgroundColor: channelColorForType(ch.type),
+                            }}
+                          />
+                          <span className="truncate">{ch.name}</span>
                         </button>
-                      ))}
-                    </div>
+                      );
+                    })}
                   </div>
-                ))}
-              </div>
-
-              <div>
-                <div className="mb-1 px-1 text-[10px] font-semibold uppercase text-slate-400">
-                  Channels ({project.channels.length})
                 </div>
-                {project.channels.map((ch) => (
-                  <button
-                    key={ch.id}
-                    type="button"
-                    onClick={() => {
-                      setSelected({ kind: "channel", id: ch.id });
-                      requestFocusTarget(ch.id);
-                    }}
-                    className={`flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left font-mono text-[11px] ${
-                      selected?.id === ch.id
-                        ? "bg-sky-500/20 text-sky-400"
-                        : "hover:bg-slate-100 dark:hover:bg-slate-800"
-                    }`}
-                  >
-                    <span
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: channelColorForType(ch.type) }}
-                    />
-                    <span className="truncate">{ch.name}</span>
-                  </button>
-                ))}
-              </div>
-            </>
+              )}
+            </div>
           )}
         </div>
       </div>

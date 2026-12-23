@@ -464,4 +464,69 @@ geometry_msgs/Vector3 angular
             .actions
             .contains(&"action_tutorials_interfaces/action/Fibonacci".to_string()));
     }
+
+    #[test]
+    fn parses_headerless_and_duplicate_interface_list_lines() {
+        let sample = r#"
+std_msgs/msg/String
+std_msgs/msg/Bool
+std_msgs/msg/String
+std_srvs/srv/SetBool
+example_interfaces/action/Fibonacci
+noise line without slashes
+"#;
+        let (msgs, srvs, acts) = parse_interface_list(sample);
+        assert_eq!(msgs, vec!["std_msgs/msg/Bool", "std_msgs/msg/String"]);
+        assert_eq!(srvs, vec!["std_srvs/srv/SetBool"]);
+        assert_eq!(acts, vec!["example_interfaces/action/Fibonacci"]);
+    }
+
+    #[test]
+    fn parses_interface_show_constants_defaults_and_service_separators() {
+        let sample = r#"
+uint8 MODE_IDLE=0
+uint8 MODE_ACTIVE=1
+bool data false # inline comment
+---
+bool success
+string message "ok"
+"#;
+        let def = parse_interface_show("std_srvs/srv/SetBool", sample);
+        assert_eq!(def.fields.len(), 3);
+        assert_eq!(def.fields[0].name, "data");
+        assert_eq!(def.fields[0].default_value.as_deref(), Some("false"));
+        assert_eq!(def.fields[1].name, "success");
+        assert_eq!(def.fields[1].default_value, None);
+        assert_eq!(def.fields[2].name, "message");
+        assert_eq!(def.fields[2].default_value.as_deref(), Some("\"ok\""));
+    }
+
+    #[tokio::test]
+    async fn cache_roundtrip_and_show_interface_validation() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let cache_file = tmp.path().join("interfaces-jazzy.json");
+
+        let mut seeded = bundled_fallback_catalog("jazzy");
+        seeded.definitions.insert(
+            "std_msgs/msg/String".to_string(),
+            parse_interface_show("std_msgs/msg/String", "string data\n"),
+        );
+        write_cache(&cache_file, &seeded);
+
+        let loaded = read_cache(&cache_file).expect("read written cache");
+        assert_eq!(loaded.source, CatalogSource::Cache);
+        assert_eq!(loaded.messages, seeded.messages);
+        assert!(loaded.definitions.contains_key("std_msgs/msg/String"));
+
+        let bad_cfg = RosEnvConfig {
+            ros_setup_path: PathBuf::from("/nonexistent/ros/setup.bash"),
+            workspace_path: None,
+            ros_domain_id: 0,
+            wsl_distro: None,
+        };
+        assert!(show_interface(&bad_cfg, "").await.is_err());
+        assert!(show_interface(&bad_cfg, "std_msgs/msg/String; whoami")
+            .await
+            .is_err());
+    }
 }

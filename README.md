@@ -2,7 +2,7 @@
 
 **RosForge** is a local-first desktop node-graph IDE for **ROS 2 Jazzy** (Tauri 2 + React 18 + TypeScript + Rust). Design packages, nodes, topics, services, actions, parameters, timers, QoS profiles, and launch files visually—then generate clean, idiomatic `ament_python` and `ament_cmake` (C++) packages while preserving your hand-written callback logic across regenerations.
 
-> **Current Status:** Milestones **M0 (Scaffolding)**, **M1 (Draw Graph → Generate)**, and **M2 (Build & Run + External Editor)** are complete.
+> **Current Status:** Milestones **M0 (Scaffolding)**, **M1 (Draw Graph → Generate)**, **M2 (Build & Run + External Editor)**, and **M3 (No-Code Behavior Templates)**—plus native **Windows Host + WSL2 Backend** support—are complete (`44/64` spec features done).
 
 ---
 
@@ -10,9 +10,11 @@
 
 - **Visual ROS 2 Graph Canvas** — Sub-flow package frames, ROS node cards (`PY` / `C++`) with live running pulse, color-coded topic/service/action pills, drag-to-wire connections, drop-on-empty-canvas topic creation, double-click quick-add, right-click node menu, ELK auto-layout, Minimap, and `Ctrl+F` search.
 - **Full Inspector & Interface Catalog** — Edit package metadata, launch files, node parameters (typed + validated), timers (`ms` / `Hz`), QoS presets/custom profiles, and browse live `ros2 interface` types with offline caching.
+- **No-Code Behavior Templates (M3)** — Attach `Log Message`, `Republish` (with optional Hz throttle), `Publish Constant`, `Waveform` (`counter` / `sine` / `ramp`), `Field Math`, `Threshold`, `Echo Service`, and `Fake Action` behaviors with `ros2 interface show` field-tree pickers, emitting buildable Python & C++ alongside preserved `rosforge:user` regions.
 - **Live Validation & Build Diagnostics** — Instant ROS 2 naming checks, duplicate detection, interface & parameter type checks (errors block generation), QoS mismatch warnings, plus GCC/Clang/CMake/Python/colcon build error parsing with clickable jump-to-editor (`code -g {file}:{line}`).
 - **Deterministic Code Generation & Protected Regions** — Generates buildable `ament_python` and `-Wall -Wextra -Wpedantic`-clean `ament_cmake` C++ packages with unified diff preview and `# >>> rosforge:user <id>` / `// >>> rosforge:user <id>` blocks that preserve your code across renames and regenerations.
 - **Integrated Build & Run (`Ctrl+B` / `F5`)** — Streaming ANSI-colored `colcon build --symlink-install`, process-group `SIGINT` cancel, workspace clean, per-run tabs (`ros2 launch`, `ros2 run`, Run Whole Project) with node-prefix and log-level filters.
+- **Repo-Native Issue Dashboard & Kanban Tracker** — Built-in milestone progress CLI (`pnpm tracker summary`) and browser Kanban board (`pnpm tracker:serve`) backed by [`tracker/items.json`](tracker/items.json).
 
 ---
 
@@ -35,15 +37,14 @@ Browse the live documentation site at **[https://Supragy352.github.io/RosForge/]
 ### 1. Run RosForge on Native Ubuntu 24.04 (ROS 2 Jazzy)
 
 ```bash
-# One-time setup: installs Tauri 2 system libs, ROS 2 Jazzy, colcon, Node 22, pnpm, Rust
-bash scripts/setup_linux_jazzy.sh
+# One-time setup (if not provisioned yet): Tauri 2 libs, ROS 2 Jazzy, colcon, Node 22, pnpm, Rust
+make setup
 
-# Install JS dependencies and launch RosForge
-pnpm install
-pnpm tauri dev
+# Launch RosForge desktop IDE (auto-configures Cargo PATH & NVIDIA WebKitGTK env)
+make
 ```
 
-> **Note (NVIDIA + Wayland):** If the WebKitGTK window appears blank on an NVIDIA Wayland session, launch with `WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri dev`.
+Other handy targets (`make help` for the full list): `make test`, `make tracker`, `make status`, `make build`.
 
 ### 2. Run Natively on Windows (WebView2 Host + WSL2 ROS 2 Jazzy Backend)
 
@@ -70,15 +71,19 @@ RosForge can run natively on Windows while routing all `ros2` and `colcon` comma
 wsl -d RosForge-Ubuntu-24.04 -- bash -lc 'cd /mnt/e/Dev/Robotics/RosForge && export CARGO_TARGET_DIR="$HOME/.cache/rosforge-target" && pnpm tauri dev'
 ```
 
-### 4. Run Tests
+### 4. Run Tests & Issue Dashboard
 
 ```bash
-# Rust backend tests (includes live `colcon build` verification under ROS 2 Jazzy)
+# Rust backend unit, snapshot & ROS 2 Jazzy integration tests
 cargo test --manifest-path src-tauri/Cargo.toml
 
-# Frontend TypeScript check, production bundle & unit tests
+# Frontend TypeScript check, production bundle & Vitest unit/UI tests
 pnpm build
 pnpm test
+
+# CLI milestone summary & interactive browser Kanban dashboard (http://127.0.0.1:4175)
+pnpm tracker summary
+pnpm tracker:serve
 ```
 
 ---

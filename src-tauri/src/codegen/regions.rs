@@ -292,4 +292,23 @@ RCLCPP_INFO(this->get_logger(), "TODO: implement");
             hash_non_region_content(edited_outside, CommentStyle::Hash)
         );
     }
+
+    #[test]
+    fn skips_orphan_block_for_untouched_todo_and_ignores_orphans_in_hash() {
+        let existing_todo = "// >>> rosforge:user old_stub\r\n  // TODO: implement\r\n  (void)msg;\r\n// <<< rosforge:user old_stub\r\n";
+        let fresh = "void cb() {\n  // >>> rosforge:user active\n  // TODO: active\n  // <<< rosforge:user active\n}\n";
+
+        let extracted = extract_regions(existing_todo, CommentStyle::Slash);
+        let merged = reinsert_regions(fresh, &extracted, CommentStyle::Slash);
+        assert!(!merged.contains("rosforge:orphaned"));
+        assert!(!merged.contains("\r\n"));
+
+        let with_orphan = format!(
+            "{fresh}\n// rosforge:orphaned\n// >>> rosforge:user saved\ncustom_call();\n// <<< rosforge:user saved\n"
+        );
+        assert_eq!(
+            hash_non_region_content(fresh, CommentStyle::Slash),
+            hash_non_region_content(&with_orphan, CommentStyle::Slash)
+        );
+    }
 }

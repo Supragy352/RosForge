@@ -565,7 +565,7 @@ fn all_behavior_templates_build_with_colcon_when_jazzy_installed() {
     let output = std::process::Command::new("bash")
         .arg("-lc")
         .arg(format!(
-            "source /opt/ros/jazzy/setup.bash && cd '{}' && colcon build --symlink-install",
+            "source /opt/ros/jazzy/setup.bash && cd '{}' && export CMAKE_BUILD_PARALLEL_LEVEL=2 && (colcon build --symlink-install --parallel-workers 2 || colcon build --symlink-install --parallel-workers 1)",
             dir.path().display()
         ))
         .output()

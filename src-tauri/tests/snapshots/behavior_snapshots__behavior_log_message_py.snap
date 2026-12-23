@@ -4,6 +4,7 @@ expression: "render_node_source(&log_message_fixture(PackageLang::Python))"
 ---
 === src/beh_log_message_py/beh_log_message_py/logger_node.py ===
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from geometry_msgs.msg import Twist
 from std_msgs.msg import String
@@ -43,7 +44,7 @@ def main(args=None):
     node = LoggerNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

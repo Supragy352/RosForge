@@ -6,6 +6,7 @@ expression: "render_node_source(&waveform_fixture(PackageLang::Python))"
 import math
 import time
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from std_msgs.msg import Float64, Int32
 
@@ -72,7 +73,7 @@ def main(args=None):
     node = WaveGen()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

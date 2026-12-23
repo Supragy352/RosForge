@@ -435,4 +435,94 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn sanitizes_symbols_and_derives_cmake_deps() {
+        assert_eq!(sanitize_symbol_name("/robot_1/cmd_vel"), "robot_1_cmd_vel");
+        assert_eq!(sanitize_symbol_name("/123/raw-data"), "n_123_raw_data");
+        assert_eq!(sanitize_symbol_name("///"), "unnamed");
+
+        assert!(InterfaceParts::parse("invalid").is_none());
+        assert!(InterfaceParts::parse("a/b/c/d").is_none());
+        assert!(InterfaceParts::parse("a//c").is_none());
+
+        let mut project = build_talker_listener_example("/tmp/demo", "Dev", "dev@example.com");
+        project.packages[1].extra_deps = vec![
+            "tf2_ros".to_string(),
+            "launch_ros".to_string(),
+            "  ".to_string(),
+        ];
+        let ch_map: HashMap<&str, &RosChannel> = project
+            .channels
+            .iter()
+            .map(|c| (c.id.as_str(), c))
+            .collect();
+        let cmake_deps = derive_cmake_build_dependencies(&project.packages[1], &ch_map);
+        assert!(cmake_deps.contains(&"tf2_ros".to_string()));
+        assert!(cmake_deps.contains(&"rclcpp_action".to_string()));
+        assert!(!cmake_deps.contains(&"launch".to_string()));
+        assert!(!cmake_deps.contains(&"launch_ros".to_string()));
+    }
+
+    #[test]
+    fn renders_qos_and_param_literals_for_python_and_cpp() {
+        use crate::model::CustomQos;
+
+        assert_eq!(python_qos_expr(&QosPreset::Default), "10");
+        assert_eq!(python_qos_expr(&QosPreset::SensorData), "qos_profile_sensor_data");
+        assert_eq!(cpp_qos_expr(&QosPreset::ServicesDefault), "rclcpp::ServicesQoS()");
+        assert_eq!(cpp_qos_expr(&QosPreset::SystemDefault), "rclcpp::SystemDefaultsQoS()");
+
+        let custom = QosPreset::Custom(CustomQos {
+            depth: 20,
+            reliability: QosReliability::BestEffort,
+            durability: QosDurability::TransientLocal,
+            history: QosHistory::KeepAll,
+        });
+        assert!(python_qos_expr(&custom).contains("HistoryPolicy.KEEP_ALL"));
+        assert_eq!(
+            cpp_qos_expr(&custom),
+            "rclcpp::QoS(rclcpp::KeepAll()).best_effort().transient_local()"
+        );
+
+        assert_eq!(python_param_literal(&ParamValue::Bool(true)), "True");
+        assert_eq!(python_param_literal(&ParamValue::Double(2.0)), "2.0");
+        assert_eq!(
+            python_param_literal(&ParamValue::String("a'b\nc".into())),
+            "'a\\'b\\nc'"
+        );
+        assert_eq!(
+            python_param_literal(&ParamValue::BoolArray(vec![true, false])),
+            "[True, False]"
+        );
+        assert_eq!(
+            python_param_literal(&ParamValue::DoubleArray(vec![1.0, 2.5])),
+            "[1.0, 2.5]"
+        );
+        assert_eq!(
+            python_param_literal(&ParamValue::StringArray(vec!["x".into(), "y'z".into()])),
+            "['x', 'y\\'z']"
+        );
+
+        assert_eq!(
+            cpp_param_type_and_literal(&ParamValue::Int(-7)),
+            ("int64_t", "static_cast<int64_t>(-7)".to_string())
+        );
+        assert_eq!(
+            cpp_param_type_and_literal(&ParamValue::Double(3.0)),
+            ("double", "3.0".to_string())
+        );
+        assert_eq!(
+            cpp_param_type_and_literal(&ParamValue::String("say \"hi\"".into())),
+            ("std::string", "std::string(\"say \\\"hi\\\"\")".to_string())
+        );
+        assert_eq!(
+            cpp_param_type_and_literal(&ParamValue::BoolArray(vec![false, true])).1,
+            "std::vector<bool>{false, true}"
+        );
+        assert_eq!(
+            escape_xml("A & B <C> \"D\" 'E'"),
+            "A &amp; B &lt;C&gt; &quot;D&quot; &apos;E&apos;"
+        );
+    }
 }

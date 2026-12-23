@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Clock, FolderOpen, FolderSearch, Sparkles, X } from "lucide-react";
+import { Clock, FileCode2, FolderOpen, FolderSearch, X } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { useProjectStore } from "../store/useProjectStore";
 import { pickFolderDialog } from "../utils/dialog";
@@ -36,7 +36,10 @@ export function WorkspaceModal() {
     setPicking(true);
     setPickerError(null);
     try {
-      const selected = await pickFolderDialog("Select ROS 2 Workspace Folder", wsPath);
+      const selected = await pickFolderDialog(
+        "Select ROS 2 Workspace Folder",
+        wsPath
+      );
       if (selected) {
         setWsPath(selected);
       }
@@ -65,36 +68,36 @@ export function WorkspaceModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-lg rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+        className="bl-menu w-full max-w-lg overflow-hidden"
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
-          <div>
-            <h2 className="text-base font-semibold">New / Open Workspace</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Creates <code className="font-mono">src/</code> and{" "}
-              <code className="font-mono">.rosforge.json</code> if missing
-            </p>
-          </div>
+        <div className="bl-area-header flex items-center justify-between px-3.5">
+          <span className="text-[12px] font-semibold text-[var(--bl-text-hi)]">
+            Open / Initialize ROS 2 Workspace
+          </span>
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="rounded-md p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="bl-btn !h-[20px] !px-1.5"
           >
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        <form onSubmit={(e) => void handleOpen(e)} className="space-y-4 px-5 py-4">
+        <form
+          onSubmit={(e) => void handleOpen(e)}
+          className="space-y-3 bg-[var(--bl-panel-bg)] p-4"
+        >
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
-              Workspace Folder Path (pick a folder or type a path;{" "}
-              <code className="font-mono">~</code> supported)
+            <label className="mb-1 block text-[11px] text-[var(--bl-text-muted)]">
+              Workspace Directory (<code className="font-mono">~</code>{" "}
+              supported; creates <code className="font-mono">src/</code> and{" "}
+              <code className="font-mono">.rosforge.json</code>)
             </label>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <input
                 autoFocus
                 type="text"
@@ -102,81 +105,81 @@ export function WorkspaceModal() {
                 value={wsPath}
                 onChange={(e) => setWsPath(e.target.value)}
                 placeholder="~/ros2_ws"
-                className="min-w-0 flex-1 rounded-md border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-950"
+                className="bl-input min-w-0 flex-1 font-mono"
               />
               <button
                 type="button"
                 disabled={busy || picking}
                 onClick={() => void handleBrowse()}
                 title="Browse for workspace folder"
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-300 bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                className="bl-btn shrink-0"
               >
-                <FolderSearch className="h-3.5 w-3.5 text-sky-500" />
+                <FolderSearch className="h-3.5 w-3.5 text-[#ed9e5c]" />
                 {picking ? "Picking…" : "Browse…"}
               </button>
             </div>
             {pickerError && (
-              <p className="mt-1 text-[11px] text-amber-500">{pickerError}</p>
+              <p className="mt-1 text-[10.5px] text-[#ffb84d]">{pickerError}</p>
             )}
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+            <label className="mb-1 block text-[11px] text-[var(--bl-text-muted)]">
               Project Name (optional, for new workspaces)
             </label>
             <input
               type="text"
               value={projName}
               onChange={(e) => setProjName(e.target.value)}
-              placeholder="Derived from folder name"
-              className="w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-950"
+              placeholder="Derived from directory name"
+              className="bl-input"
             />
           </div>
 
           {settings.recentWorkspaces.length > 0 && (
             <div>
-              <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              <div className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--bl-text-dim)]">
                 <Clock className="h-3 w-3" />
                 Recent Workspaces
               </div>
-              <div className="max-h-32 space-y-1 overflow-y-auto rounded-lg border border-slate-200 p-1.5 dark:border-slate-800">
+              <div className="max-h-32 space-y-[1px] overflow-y-auto rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] p-1">
                 {settings.recentWorkspaces.map((recent) => (
                   <button
                     key={recent}
                     type="button"
                     onClick={() => void openWorkspace(recent)}
-                    className="block w-full truncate rounded px-2 py-1 text-left font-mono text-xs text-slate-700 hover:bg-sky-500/15 dark:text-slate-300"
+                    className="bl-menu-item font-mono text-[11px]"
                   >
-                    {recent}
+                    <span className="truncate">{recent}</span>
                   </button>
                 ))}
               </div>
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--bl-input-border)] pt-3">
             <button
               type="button"
               disabled={busy}
               onClick={() => void handleExample()}
-              className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/20 disabled:opacity-50 dark:text-emerald-300"
+              className="bl-btn !h-[24px]"
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              Create Talker/Listener Example Here
+              <FileCode2 className="h-3.5 w-3.5 text-[#63c763]" />
+              Init Talker/Listener Demo
             </button>
 
-            <div className="flex gap-2">
+            <div className="flex gap-1.5">
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium dark:border-slate-700"
+                className="bl-btn !h-[24px] !px-3"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 rounded-md bg-sky-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+                className="bl-btn-primary !h-[24px] !px-3.5"
               >
                 <FolderOpen className="h-3.5 w-3.5" />
                 {busy ? "Opening…" : "Open Workspace"}

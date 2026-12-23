@@ -1141,4 +1141,111 @@ mod tests {
         assert!(content.contains("'cpp_pubsub.launch.py'"));
         assert!(content.contains("IncludeLaunchDescription"));
     }
+
+    #[test]
+    fn builds_colcon_commands_and_cleans_workspace_safely() {
+        assert_eq!(
+            build_colcon_command(&BuildRequest {
+                workspace_path: "/tmp/ws".into(),
+                mode: BuildMode::All,
+                packages: Vec::new(),
+            })
+            .unwrap(),
+            "colcon build --symlink-install"
+        );
+        assert_eq!(
+            build_colcon_command(&BuildRequest {
+                workspace_path: "/tmp/ws".into(),
+                mode: BuildMode::Project,
+                packages: vec!["pkg_a".into(), "pkg_b".into()],
+            })
+            .unwrap(),
+            "colcon build --symlink-install --packages-select 'pkg_a' 'pkg_b'"
+        );
+        assert!(build_colcon_command(&BuildRequest {
+            workspace_path: "/tmp/ws".into(),
+            mode: BuildMode::Project,
+            packages: Vec::new(),
+        })
+        .is_err());
+
+        let mgr = RunnerManager::new();
+        assert!(!mgr.status().building);
+        assert_eq!(mgr.cancel_build().unwrap(), false);
+        assert_eq!(mgr.stop_run("nonexistent").unwrap(), false);
+
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = tmp.path();
+        fs::create_dir_all(ws.join("build/pkg_a")).unwrap();
+        fs::create_dir_all(ws.join("build/pkg_keep")).unwrap();
+        fs::create_dir_all(ws.join("install/pkg_a")).unwrap();
+        fs::create_dir_all(ws.join("install/pkg_keep")).unwrap();
+        fs::create_dir_all(ws.join("log/latest")).unwrap();
+
+        // Reject unsafe path traversal package names
+        assert!(mgr
+            .clean_workspace(CleanRequest {
+                workspace_path: ws.display().to_string(),
+                packages: vec!["../outside".into()],
+                clean_all: false,
+            })
+            .is_err());
+
+        // Selective clean removes pkg_a + log while keeping pkg_keep
+        let partial = mgr
+            .clean_workspace(CleanRequest {
+                workspace_path: ws.display().to_string(),
+                packages: vec!["pkg_a".into()],
+                clean_all: false,
+            })
+            .unwrap();
+        assert_eq!(partial.removed_paths.len(), 3);
+        assert!(!ws.join("build/pkg_a").exists());
+        assert!(!ws.join("install/pkg_a").exists());
+        assert!(!ws.join("log").exists());
+        assert!(ws.join("build/pkg_keep").exists());
+        assert!(ws.join("install/pkg_keep").exists());
+
+        // Clean all removes remaining build & install directories
+        let full = mgr
+            .clean_workspace(CleanRequest {
+                workspace_path: ws.display().to_string(),
+                packages: vec!["pkg_keep".into()],
+                clean_all: true,
+            })
+            .unwrap();
+        assert_eq!(full.removed_paths.len(), 2);
+        assert!(!ws.join("build").exists());
+        assert!(!ws.join("install").exists());
+    }
+
+    #[test]
+    fn deduplicates_diagnostics_and_handles_external_editor_commands() {
+        let ws = Path::new("/tmp/ws");
+        let lines = vec![
+            "src/my_pkg/src/node.cpp:12: fatal error: missing.hpp: No such file or directory"
+                .to_string(),
+            "src/my_pkg/src/node.cpp:12: fatal error: missing.hpp: No such file or directory"
+                .to_string(),
+            "http://example.com:80: error: should be ignored".to_string(),
+            // Should be suppressed because my_pkg already has a specific file error above
+            "Failed   <<< my_pkg [1.10s, exited with code 2]".to_string(),
+        ];
+        let diags = parse_build_diagnostics(&lines, ws);
+        assert_eq!(diags.len(), 1);
+        assert_eq!(
+            diags[0].file.as_deref(),
+            Some("/tmp/ws/src/my_pkg/src/node.cpp")
+        );
+        assert_eq!(diags[0].line, Some(12));
+
+        assert!(open_in_external_editor("   ", "/tmp/ws/file.py", Some(10)).is_err());
+        #[cfg(unix)]
+        {
+            assert!(
+                open_in_external_editor("true {file}:{line}", "/tmp/ws/file.py", Some(10)).is_ok()
+            );
+            assert!(open_in_external_editor("true", "/tmp/ws/file.py", None).is_ok());
+        }
+    }
 }
