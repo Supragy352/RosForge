@@ -140,6 +140,11 @@ export function resolveNodeSourcePath(
   return `${ws}/src/${pkg.name}/src/${node.name}.cpp`;
 }
 
+// Shared across callers: React StrictMode mounts twice, and the first mount's cleanup must not tear down
+// listeners the second mount still relies on.
+let listenerRefs = 0;
+let listenersReady: Promise<UnlistenFn[]> | null = null;
+
 export const useRunnerStore = create<RunnerStoreState>((set, get) => ({
   initialized: false,
   building: false,
@@ -153,11 +158,28 @@ export const useRunnerStore = create<RunnerStoreState>((set, get) => ({
   pendingRunAfterBuild: null,
 
   initListeners: async () => {
-    if (get().initialized) {
-      return () => {};
+    // `initialized: false` means a fresh store (app start, or a test reset): register again.
+    if (!listenersReady || !get().initialized) {
+      listenerRefs = 0;
+      set({ initialized: true });
+      listenersReady = registerListeners();
     }
-    set({ initialized: true });
+    listenerRefs += 1;
+    const ready = listenersReady;
+    const unlisteners = await ready;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      listenerRefs -= 1;
+      if (listenerRefs === 0 && listenersReady === ready) {
+        listenersReady = null;
+        for (const un of unlisteners) un();
+        set({ initialized: false });
+      }
+    };
 
+    async function registerListeners(): Promise<UnlistenFn[]> {
     const unlisteners: UnlistenFn[] = [];
     try {
       unlisteners.push(
@@ -267,11 +289,8 @@ export const useRunnerStore = create<RunnerStoreState>((set, get) => ({
     } catch {
       // Running in non-Tauri Vitest/browser environment — ignore event listener errors
     }
-
-    return () => {
-      for (const un of unlisteners) un();
-      set({ initialized: false });
-    };
+    return unlisteners;
+    }
   },
 
   buildProject: async (mode, queuedRun = null) => {

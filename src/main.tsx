@@ -2,6 +2,17 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./index.css";
+import { useProjectStore } from "./store/useProjectStore";
+
+// Fire-and-forget handlers (`void someAction()`) would otherwise fail silently; surface them in the Info log.
+window.addEventListener("error", (e) =>
+  useProjectStore.getState().appendLog("error", `Uncaught: ${e.message}`)
+);
+window.addEventListener("unhandledrejection", (e) =>
+  useProjectStore
+    .getState()
+    .appendLog("error", `Unhandled: ${e.reason instanceof Error ? e.reason.message : String(e.reason)}`)
+);
 
 interface ErrorBoundaryState {
   error: Error | null;

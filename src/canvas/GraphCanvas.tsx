@@ -171,6 +171,8 @@ function buildFlowElements(
       position: effPkgPos,
       selected: selectedNodeIds.has(pkg.id),
       style: { width: Math.round(maxRight), height: Math.round(maxBottom) },
+      // MiniMap sizes nodes from these node objects, not the DOM, so hand back what we measured.
+      measured: { width: Math.round(maxRight), height: Math.round(maxBottom) },
       data: {
         packageId: pkg.id,
         name: pkg.name,
@@ -223,6 +225,7 @@ function buildFlowElements(
         parentId: pkg.id,
         position: effNodePos,
         selected: selectedNodeIds.has(rosNode.id),
+        measured: measuredSizes[rosNode.id],
         data: {
           packageId: pkg.id,
           lang: pkg.lang,
@@ -286,6 +289,7 @@ function buildFlowElements(
       type: "channelPill",
       position: effPos,
       selected: selectedNodeIds.has(ch.id),
+      measured: measuredSizes[ch.id],
       data: {
         channel: ch,
         hasError: errorTargets.has(ch.id),
@@ -977,7 +981,7 @@ function GraphCanvasInner({
     return (
       <div
         style={{ backgroundColor: "var(--bl-canvas-bg)" }}
-        className="relative flex flex-1 items-center justify-center p-6 select-none"
+        className="relative flex min-w-0 flex-1 items-center justify-center p-6 select-none"
       >
         <div
           style={{
@@ -1006,7 +1010,7 @@ function GraphCanvasInner({
                 className="bl-btn-primary h-7 justify-start px-2.5"
               >
                 <FolderOpen className="h-3.5 w-3.5 shrink-0" />
-                <span>Open Workspace…</span>
+                <span className="truncate">Open Workspace…</span>
               </button>
               <button
                 type="button"
@@ -1019,7 +1023,7 @@ function GraphCanvasInner({
                 className="bl-btn h-7 justify-start px-2.5"
               >
                 <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[#86b86b]" />
-                <span>Talker/Listener Demo</span>
+                <span className="truncate">Talker/Listener Demo</span>
               </button>
             </div>
 
@@ -1044,7 +1048,7 @@ function GraphCanvasInner({
               </div>
             )}
 
-            <div className="flex items-center justify-between border-t border-[var(--bl-input-border)] pt-2 text-[10px] text-[var(--bl-text-dim)]">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-[var(--bl-input-border)] pt-2 text-[10px] text-[var(--bl-text-dim)]">
               <span>ament_python · ament_cmake</span>
               <span className="font-mono">Shift+A Add · Ctrl+G Generate</span>
             </div>

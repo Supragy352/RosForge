@@ -208,6 +208,13 @@ export default function App() {
       domNodes,
       diagnostics: pState.diagnostics,
       recentLogs: pState.outputLog.slice(-15),
+      runner: (({ building, activeBuildId, lastBuild, pendingRunAfterBuild, runs }) => ({
+        building,
+        activeBuildId,
+        lastBuild,
+        pendingRunAfterBuild,
+        runs: runs.map(({ runId, label, command, status, exitCode }) => ({ runId, label, command, status, exitCode })),
+      }))(useRunnerStore.getState()),
     };
 
     const text = JSON.stringify(snapshot, null, 2);
@@ -442,7 +449,7 @@ export default function App() {
                 className="bl-btn !rounded-none !border-l-0"
               >
                 <LayoutGrid className="h-3 w-3" />
-                <span>Layout</span>
+                <span className="max-lg:hidden">Layout</span>
               </button>
               <button
                 type="button"
@@ -473,7 +480,7 @@ export default function App() {
               className="bl-btn-primary"
             >
               <FileCode2 className="h-3 w-3" />
-              <span>Generate</span>
+              <span className="max-lg:hidden">Generate</span>
             </button>
 
             <button
@@ -484,7 +491,7 @@ export default function App() {
               className="bl-btn"
             >
               <RefreshCw className={`h-3 w-3 text-[#70b2ff] ${syncing ? "animate-spin" : ""}`} />
-              <span>Sync</span>
+              <span className="max-lg:hidden">Sync</span>
             </button>
 
             <button
@@ -495,7 +502,7 @@ export default function App() {
               className="bl-btn"
             >
               <Import className="h-3 w-3" />
-              <span>Import</span>
+              <span className="max-lg:hidden">Import</span>
             </button>
 
             {/* Build Split Control */}
@@ -526,12 +533,12 @@ export default function App() {
                 {building ? (
                   <>
                     <Loader2 className="h-3 w-3 animate-spin" />
-                    <span>Cancel</span>
+                    <span className="max-lg:hidden">Cancel</span>
                   </>
                 ) : (
                   <>
                     <Hammer className="h-3 w-3 text-[#ed9e5c]" />
-                    <span>Build</span>
+                    <span className="max-lg:hidden">Build</span>
                   </>
                 )}
               </button>
@@ -671,7 +678,7 @@ export default function App() {
                 }`}
               >
                 <Play className="h-3 w-3 text-[#78f244]" />
-                <span>Run</span>
+                <span className="max-lg:hidden">Run</span>
                 {activeRunCount > 0 && (
                   <span className="rounded-[2px] bg-[#78f244] px-1 font-mono text-[9.5px] font-bold text-[#141414]">
                     {activeRunCount}
@@ -841,7 +848,7 @@ export default function App() {
                 ) : (
                   <Bug className="h-3 w-3" />
                 )}
-                <span>{copiedSnapshot ? "Copied" : "Debug"}</span>
+                <span className="max-lg:hidden">{copiedSnapshot ? "Copied" : "Debug"}</span>
               </button>
 
               {inspectMenuOpen && (
@@ -885,7 +892,7 @@ export default function App() {
               className="bl-btn !rounded-l-none !border-l-0"
             >
               <SettingsIcon className="h-3 w-3" />
-              <span>Prefs</span>
+              <span className="max-lg:hidden">Prefs</span>
             </button>
           </div>
         </div>

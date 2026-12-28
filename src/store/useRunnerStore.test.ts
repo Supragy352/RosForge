@@ -148,8 +148,8 @@ describe("useRunnerStore (M2 build, run, streaming events & buildBeforeRun polic
     const cleanup = await useRunnerStore.getState().initListeners();
     expect(eventBus.listenMock).toHaveBeenCalledTimes(5);
 
-    // Calling initListeners again is a no-op
-    await useRunnerStore.getState().initListeners();
+    // A second caller (React StrictMode re-mount) shares the listeners instead of registering again
+    const cleanup2 = await useRunnerStore.getState().initListeners();
     expect(eventBus.listenMock).toHaveBeenCalledTimes(5);
 
     // Verify M4 `rosforge:project-synced` event updates active project and openCodeLocation resolves workspace path
@@ -248,7 +248,10 @@ describe("useRunnerStore (M2 build, run, streaming events & buildBeforeRun polic
     expect(st.buildDiagnostics).toHaveLength(1);
     expect(useProjectStore.getState().bottomTab).toBe("problems");
 
+    // The first caller releasing must not tear down listeners the second still uses
     cleanup();
+    expect(useRunnerStore.getState().initialized).toBe(true);
+    cleanup2();
     expect(useRunnerStore.getState().initialized).toBe(false);
   });
 
