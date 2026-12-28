@@ -1,3 +1,4 @@
+import { ReactFlowProvider } from "@xyflow/react";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,11 +11,13 @@ import type {
   RosNode,
 } from "../bindings";
 import { DEFAULT_SETTINGS, useAppStore } from "../store/useAppStore";
+import { RosNodeCard } from "../canvas/RosNodeCard";
 import { useProjectStore } from "../store/useProjectStore";
 import { useRunnerStore } from "../store/useRunnerStore";
 import { BehaviorEditor } from "./BehaviorEditor";
 import { BottomPanel } from "./BottomPanel";
 import { GeneratePreviewModal } from "./GeneratePreviewModal";
+import { Inspector } from "./Inspector";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -26,6 +29,12 @@ const ipcMocks = vi.hoisted(() => ({
   openInEditor: vi.fn().mockResolvedValue(undefined),
   stopRun: vi.fn().mockResolvedValue(true),
   cancelBuild: vi.fn().mockResolvedValue(true),
+  convertNodeToHandwritten: vi.fn(),
+  addHandwrittenNode: vi.fn(),
+  listPackageSourceCandidates: vi
+    .fn()
+    .mockResolvedValue({ packageId: "pkg-1", files: ["py_ctrl/extra_hw.py"] }),
+  syncWorkspace: vi.fn(),
 }));
 
 vi.mock("../bindings", () => ({
@@ -449,5 +458,164 @@ describe("React Panel Integration Tests (BehaviorEditor, BottomPanel, GeneratePr
       b.textContent?.includes("Generate Files")
     ) as HTMLButtonElement;
     expect(blockedBtn.disabled).toBe(true);
+  });
+
+  it("Inspector renders M4 </> code badges, line jump buttons, convert-to-handwritten prompt, and handwritten source picker", async () => {
+    const { project } = makeFixture();
+    const projWithCodePort: Project = {
+      ...project,
+      packages: project.packages.map((p) => ({
+        ...p,
+        nodes: p.nodes.map((n) => ({
+          ...n,
+          ports: [
+            ...n.ports,
+            {
+              id: "pt-code",
+              kind: "pub",
+              channelId: "ch-speed",
+              qos: { preset: "default" },
+              behavior: null,
+              origin: "code",
+              codeLocation: {
+                file: "src/py_ctrl/py_ctrl/controller.py",
+                line: 54,
+              },
+            },
+          ],
+        })),
+      })),
+    };
+
+    useProjectStore.setState({
+      project: projWithCodePort,
+      selected: { kind: "node", id: "node-1", packageId: "pkg-1" },
+    });
+
+    const dom = await render(<Inspector />);
+    expect(dom.textContent).toContain("</>");
+    expect(dom.textContent).toContain("L54");
+
+    // 1. Clicking L54 jumps external editor directly to line 54 (F4.5, F4.8)
+    const lineBtn = Array.from(dom.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("L54")
+    )!;
+    await clickElement(lineBtn);
+    expect(ipcMocks.openInEditor).toHaveBeenCalledWith(
+      "/tmp/ui_ws/src/py_ctrl/py_ctrl/controller.py",
+      54
+    );
+
+    // 2. Convert generated node to handwritten with region marker stripping (F4.6)
+    ipcMocks.convertNodeToHandwritten.mockResolvedValue({
+      ...projWithCodePort,
+      packages: projWithCodePort.packages.map((p) => ({
+        ...p,
+        nodes: p.nodes.map((n) => ({
+          ...n,
+          ownership: "handwritten" as const,
+          sourceFile: "py_ctrl/controller.py",
+        })),
+      })),
+    });
+    const openConvertBtn = Array.from(dom.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Convert…")
+    )!;
+    await clickElement(openConvertBtn);
+    expect(dom.textContent).toContain("Remove rosforge:user region markers");
+
+    const confirmConvertBtn = Array.from(dom.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Convert to Handwritten")
+    )!;
+    await clickElement(confirmConvertBtn);
+    expect(ipcMocks.convertNodeToHandwritten).toHaveBeenCalledWith({
+      project: expect.anything(),
+      packageId: "pkg-1",
+      nodeId: "node-1",
+      removeRegionMarkers: true,
+    });
+
+    // 3. Select package and add handwritten node from discovered candidate list (F4.7)
+    await act(async () => {
+      useProjectStore.setState({
+        selected: { kind: "package", id: "pkg-1" },
+      });
+    });
+    await render(<Inspector />);
+    const openAddHwBtn = Array.from(dom.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Add…")
+    )!;
+    await clickElement(openAddHwBtn);
+
+    const candBtn = Array.from(dom.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("py_ctrl/extra_hw.py")
+    )!;
+    expect(candBtn).toBeTruthy();
+    await clickElement(candBtn);
+
+    ipcMocks.addHandwrittenNode.mockResolvedValue(projWithCodePort);
+    const submitAddHwBtn = Array.from(dom.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Add Handwritten Node")
+    )!;
+    await clickElement(submitAddHwBtn);
+    expect(ipcMocks.addHandwrittenNode).toHaveBeenCalledWith({
+      project: expect.anything(),
+      packageId: "pkg-1",
+      sourcePath: "py_ctrl/extra_hw.py",
+    });
+
+    // 4. RosNodeCard double-clicking a port row with codeLocation invokes onOpenCodeLocation (F4.8)
+    const onOpenCodeLoc = vi.fn();
+    const { node } = makeFixture();
+    const cardDom = await render(
+      <ReactFlowProvider>
+        <RosNodeCard
+          id="node-1"
+          type="rosNode"
+          selected={false}
+          selectable={true}
+          deletable={true}
+          draggable={true}
+          dragging={false}
+          zIndex={1}
+          isConnectable={true}
+          positionAbsoluteX={0}
+          positionAbsoluteY={0}
+          data={{
+            packageId: "pkg-1",
+            lang: "python",
+            node,
+            ports: [
+              {
+                id: "pt-code",
+                kind: "pub",
+                channelName: "/speed",
+                interfaceType: "std_msgs/msg/Float64",
+                origin: "code",
+                behavior: null,
+                codeLocation: {
+                  file: "src/py_ctrl/py_ctrl/controller.py",
+                  line: 54,
+                },
+              },
+            ],
+            hasError: false,
+            hasWarning: false,
+            onOpenCodeLocation: onOpenCodeLoc,
+          }}
+        />
+      </ReactFlowProvider>
+    );
+    const portRow = Array.from(cardDom.querySelectorAll("div")).find((d) =>
+      d.title?.includes("controller.py:54")
+    )!;
+    expect(portRow).toBeTruthy();
+    await act(async () => {
+      portRow.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    });
+    expect(onOpenCodeLoc).toHaveBeenCalledWith({
+      file: "src/py_ctrl/py_ctrl/controller.py",
+      line: 54,
+    });
   });
 });

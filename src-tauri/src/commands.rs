@@ -8,13 +8,44 @@ use crate::runner::{
     RunStartResponse, RunnerStatus,
 };
 use crate::settings::Settings;
+use crate::sync::{
+    self, AddHandwrittenNodeRequest, ConvertHandwrittenRequest, PackageSourceCandidates,
+    SyncWorkspaceResult, SYNC_DEBOUNCE_MS,
+};
 use crate::validate;
 use crate::AppState;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use tauri::{AppHandle, Manager, State};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+fn ensure_workspace_watcher(app: &AppHandle, state: &AppState, workspace_path: &str) {
+    if workspace_path.trim().is_empty() {
+        return;
+    }
+    let ws = project::expand_tilde(workspace_path);
+    let app_handle = app.clone();
+    let _ = state.sync.watch_workspace_with_debounce(
+        &ws,
+        Duration::from_millis(SYNC_DEBOUNCE_MS),
+        move |changed_paths| {
+            let st = app_handle.state::<AppState>();
+            let maybe_event = {
+                let Ok(mut active_guard) = st.active_project.lock() else {
+                    return;
+                };
+                active_guard
+                    .as_mut()
+                    .and_then(|proj| st.sync.process_changed_paths(proj, &changed_paths))
+            };
+            if let Some(ev) = maybe_event {
+                let _ = app_handle.emit("rosforge:project-synced", &ev);
+            }
+        },
+    );
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -85,13 +116,17 @@ pub async fn check_ros_health(state: State<'_, AppState>) -> Result<RosHealthSta
 #[tauri::command]
 #[specta::specta]
 pub fn open_workspace(
+    app: AppHandle,
     state: State<'_, AppState>,
     workspace_path: String,
     project_name: Option<String>,
 ) -> Result<Project, String> {
     let ws = project::expand_tilde(&workspace_path);
-    let proj = project::open_or_init_workspace(&ws, project_name.as_deref())
+    let loaded = project::open_or_init_workspace(&ws, project_name.as_deref())
         .map_err(|e| e.to_string())?;
+    let proj = sync::sync_project_from_disk(&loaded)
+        .map(|r| r.project)
+        .unwrap_or(loaded);
 
     {
         let mut settings = state
@@ -105,18 +140,24 @@ pub fn open_workspace(
     if let Ok(mut active) = state.active_project.lock() {
         *active = Some(proj.clone());
     }
+    ensure_workspace_watcher(&app, &state, &proj.workspace_path);
 
     Ok(proj)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn save_project(state: State<'_, AppState>, project: Project) -> Result<Project, String> {
+pub fn save_project(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project: Project,
+) -> Result<Project, String> {
     project::save_project(&project).map_err(|e| e.to_string())?;
 
     if let Ok(mut active) = state.active_project.lock() {
         *active = Some(project.clone());
     }
+    ensure_workspace_watcher(&app, &state, &project.workspace_path);
 
     Ok(project)
 }
@@ -124,6 +165,7 @@ pub fn save_project(state: State<'_, AppState>, project: Project) -> Result<Proj
 #[tauri::command]
 #[specta::specta]
 pub fn create_example_project(
+    app: AppHandle,
     state: State<'_, AppState>,
     workspace_path: String,
 ) -> Result<Project, String> {
@@ -169,6 +211,7 @@ pub fn create_example_project(
     if let Ok(mut active) = state.active_project.lock() {
         *active = Some(proj.clone());
     }
+    ensure_workspace_watcher(&app, &state, &proj.workspace_path);
 
     Ok(proj)
 }
@@ -236,15 +279,74 @@ pub fn preview_generate(project: Project) -> GeneratePreview {
 #[tauri::command]
 #[specta::specta]
 pub fn apply_generate(
+    app: AppHandle,
     state: State<'_, AppState>,
     project: Project,
     resolutions: BTreeMap<String, FileResolution>,
 ) -> Result<ApplyGenerateResult, String> {
-    let result = codegen::apply_generate(&project, &resolutions)?;
+    ensure_workspace_watcher(&app, &state, &project.workspace_path);
+    let mut result = codegen::apply_generate_with_sync(&project, &resolutions, Some(&state.sync))?;
+    if let Ok(synced) = sync::sync_project_from_disk(&result.project) {
+        result.project = synced.project;
+    }
     if let Ok(mut active) = state.active_project.lock() {
         *active = Some(result.project.clone());
     }
     Ok(result)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn sync_workspace(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project: Project,
+) -> Result<SyncWorkspaceResult, String> {
+    ensure_workspace_watcher(&app, &state, &project.workspace_path);
+    let res = sync::sync_project_from_disk(&project)?;
+    if let Ok(mut active) = state.active_project.lock() {
+        *active = Some(res.project.clone());
+    }
+    Ok(res)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn convert_node_to_handwritten(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: ConvertHandwrittenRequest,
+) -> Result<Project, String> {
+    ensure_workspace_watcher(&app, &state, &request.project.workspace_path);
+    let updated = sync::convert_node_to_handwritten(request, Some(&state.sync))?;
+    if let Ok(mut active) = state.active_project.lock() {
+        *active = Some(updated.clone());
+    }
+    Ok(updated)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn add_handwritten_node(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: AddHandwrittenNodeRequest,
+) -> Result<Project, String> {
+    ensure_workspace_watcher(&app, &state, &request.project.workspace_path);
+    let updated = sync::add_handwritten_node(request, Some(&state.sync))?;
+    if let Ok(mut active) = state.active_project.lock() {
+        *active = Some(updated.clone());
+    }
+    Ok(updated)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn list_package_source_candidates(
+    project: Project,
+    package_id: String,
+) -> Result<PackageSourceCandidates, String> {
+    sync::list_package_source_candidates(&project, &package_id)
 }
 
 #[tauri::command]

@@ -226,6 +226,41 @@ pub fn hash_plain_content(content: &str) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Removes `rosforge:user` and `rosforge:behavior` region marker lines (and any trailing
+/// `rosforge:orphaned` section) when converting a generated node to handwritten (F4.6).
+pub fn strip_rosforge_markers(content: &str, style: CommentStyle) -> String {
+    let normalized = normalize_lf(content);
+    let pfx = style.prefix();
+    let user_start = format!("{pfx} >>> rosforge:user ");
+    let user_end = format!("{pfx} <<< rosforge:user ");
+    let beh_start = format!("{pfx} >>> rosforge:behavior ");
+    let beh_end = format!("{pfx} <<< rosforge:behavior ");
+    let orphan_hdr = orphaned_header(style);
+
+    let mut out: Vec<&str> = Vec::new();
+    for line in normalized.split('\n') {
+        let trimmed = line.trim();
+        if trimmed == orphan_hdr {
+            break;
+        }
+        if trimmed.starts_with(&user_start)
+            || trimmed.starts_with(&user_end)
+            || trimmed.starts_with(&beh_start)
+            || trimmed.starts_with(&beh_end)
+        {
+            continue;
+        }
+        out.push(line);
+    }
+
+    while out.last().is_some_and(|l| l.is_empty()) {
+        out.pop();
+    }
+    let mut joined = out.join("\n");
+    joined.push('\n');
+    joined
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

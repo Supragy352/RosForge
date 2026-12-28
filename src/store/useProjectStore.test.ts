@@ -24,6 +24,9 @@ const ipcMocks = vi.hoisted(() => ({
   showInterface: vi.fn(),
   previewGenerate: vi.fn(),
   applyGenerate: vi.fn(),
+  syncWorkspace: vi.fn(),
+  convertNodeToHandwritten: vi.fn(),
+  addHandwrittenNode: vi.fn(),
 }));
 
 vi.mock("../bindings", () => ({
@@ -329,5 +332,159 @@ describe("useProjectStore (M1–M3 graph mutations, undo/redo & IPC flows)", () 
     expect(genRes?.writtenFiles).toEqual(["src/py_pubsub/package.xml"]);
     expect(useProjectStore.getState().generateModalOpen).toBe(false);
     expect(useProjectStore.getState().dirty).toBe(false);
+  });
+
+  it("enforces M4 read-only guards on handwritten nodes and code-origin items, and executes sync/convert/add IPC flows", async () => {
+    const pkgId = useProjectStore.getState().addPackage("python")!;
+    const nodeId = useProjectStore.getState().addNode(pkgId)!;
+    const chId = useProjectStore
+      .getState()
+      .addChannel("topic", undefined, "/chatter", "std_msgs/msg/String")!;
+    const ch2Id = useProjectStore
+      .getState()
+      .addChannel("topic", undefined, "/extra", "std_msgs/msg/String")!;
+
+    // Seed a generated node with one `origin: "code"` port, param, and timer
+    useProjectStore.getState().mutateProject((prev) => ({
+      ...prev,
+      packages: prev.packages.map((p) =>
+        p.id === pkgId
+          ? {
+              ...p,
+              nodes: p.nodes.map((n) =>
+                n.id === nodeId
+                  ? {
+                      ...n,
+                      ports: [
+                        {
+                          id: "code-port-1",
+                          kind: "pub",
+                          channelId: chId,
+                          qos: { preset: "default" },
+                          behavior: null,
+                          origin: "code",
+                          codeLocation: {
+                            file: "src/py_pkg_1/py_pkg_1/node_1.py",
+                            line: 28,
+                          },
+                        },
+                      ],
+                      params: [
+                        {
+                          id: "code-param-1",
+                          name: "from_code",
+                          type: "int",
+                          default: { kind: "int", value: 10 },
+                          description: "",
+                          origin: "code",
+                        },
+                      ],
+                      timers: [
+                        {
+                          id: "code-timer-1",
+                          name: "code_tick",
+                          periodMs: 200,
+                          behavior: null,
+                          origin: "code",
+                        },
+                      ],
+                    }
+                  : n
+              ),
+            }
+          : p
+      ),
+    }));
+
+    // Attempting to mutate or delete `origin: "code"` items on a generated node is blocked
+    useProjectStore.getState().deletePort(pkgId, nodeId, "code-port-1");
+    useProjectStore.getState().updatePort(pkgId, nodeId, "code-port-1", {
+      qos: { preset: "sensor_data" },
+    });
+    useProjectStore.getState().deleteParam(pkgId, nodeId, "code-param-1");
+    useProjectStore.getState().deleteTimer(pkgId, nodeId, "code-timer-1");
+
+    const genNode = useProjectStore.getState().project!.packages[0].nodes[0];
+    expect(genNode.ports).toHaveLength(1);
+    expect(genNode.ports[0].qos).toEqual({ preset: "default" });
+    expect(genNode.params).toHaveLength(1);
+    expect(genNode.timers).toHaveLength(1);
+
+    // Convert node to handwritten via IPC
+    const convertedProj: Project = {
+      ...useProjectStore.getState().project!,
+      packages: useProjectStore.getState().project!.packages.map((p) => ({
+        ...p,
+        nodes: p.nodes.map((n) => ({
+          ...n,
+          ownership: "handwritten" as const,
+          sourceFile: "py_pkg_1/node_1.py",
+        })),
+      })),
+    };
+    ipcMocks.convertNodeToHandwritten.mockResolvedValue(convertedProj);
+    const convertedOk = await useProjectStore
+      .getState()
+      .convertNodeToHandwritten(pkgId, nodeId, true);
+    expect(convertedOk).toBe(true);
+    expect(ipcMocks.convertNodeToHandwritten).toHaveBeenCalledWith({
+      project: expect.anything(),
+      packageId: pkgId,
+      nodeId,
+      removeRegionMarkers: true,
+    });
+
+    // Wiring, adding params, or adding timers on a handwritten node is blocked
+    expect(
+      useProjectStore.getState().connectNodeAndChannel(nodeId, ch2Id, "sub")
+    ).toBeNull();
+    useProjectStore.getState().addParam(pkgId, nodeId);
+    useProjectStore.getState().addTimer(pkgId, nodeId);
+    const hwNode = useProjectStore.getState().project!.packages[0].nodes[0];
+    expect(hwNode.ports).toHaveLength(1);
+    expect(hwNode.params).toHaveLength(1);
+    expect(hwNode.timers).toHaveLength(1);
+
+    // Add handwritten node & manual syncWorkspaceNow IPC flows
+    const addedNodeProj: Project = {
+      ...useProjectStore.getState().project!,
+      packages: useProjectStore.getState().project!.packages.map((p) => ({
+        ...p,
+        nodes: [
+          ...p.nodes,
+          {
+            id: "hw-node-2",
+            name: "imported_monitor",
+            executable: "imported_monitor",
+            className: "ImportedMonitor",
+            namespace: "",
+            ownership: "handwritten" as const,
+            ports: [],
+            params: [],
+            timers: [],
+            sourceFile: "py_pkg_1/imported_monitor.py",
+          },
+        ],
+      })),
+    };
+    ipcMocks.addHandwrittenNode.mockResolvedValue(addedNodeProj);
+    expect(
+      await useProjectStore
+        .getState()
+        .addHandwrittenNode(pkgId, "py_pkg_1/imported_monitor.py")
+    ).toBe(true);
+    expect(useProjectStore.getState().selected).toEqual({
+      kind: "node",
+      id: "hw-node-2",
+      packageId: pkgId,
+    });
+
+    ipcMocks.syncWorkspace.mockResolvedValue({
+      project: addedNodeProj,
+      syncedFiles: ["src/py_pkg_1/py_pkg_1/imported_monitor.py"],
+      createdChannels: 0,
+      updatedNodes: 1,
+    });
+    expect(await useProjectStore.getState().syncWorkspaceNow()).toBe(true);
   });
 });

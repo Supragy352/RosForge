@@ -28,17 +28,22 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 dirs = "6"
 minijinja = "2"
+notify = "7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 similar = "2"
 specta = { version = "=2.0.0-rc.28", features = ["derive", "function"] }
 specta-typescript = "=0.0.15"
+streaming-iterator = "0.1"
 tauri = { version = "2", default-features = false, features = ["wry", "compression", "dynamic-acl", "x11", "dbus", "devtools"] }
 tauri-plugin-dialog = "2"
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "process", "rt-multi-thread", "sync", "time"] }
+tree-sitter = "0.24"
+tree-sitter-cpp = "0.23"
+tree-sitter-python = "0.23"
 uuid = { version = "1", features = ["v7"] }
 
 [dev-dependencies]

@@ -2,10 +2,12 @@ pub mod catalog;
 pub mod codegen;
 pub mod commands;
 pub mod model;
+pub mod parse;
 pub mod project;
 pub mod ros_env;
 pub mod runner;
 pub mod settings;
+pub mod sync;
 pub mod validate;
 
 use crate::model::{Diagnostic, Project};
@@ -13,6 +15,7 @@ use crate::runner::{
     BuildFinishedEvent, BuildOutputEvent, RunExitedEvent, RunOutputEvent, RunnerManager,
 };
 use crate::settings::{Settings, SettingsStore};
+use crate::sync::{ProjectSyncedEvent, SyncManager};
 use specta_typescript::Typescript;
 use std::path::Path;
 use std::sync::Mutex;
@@ -23,6 +26,7 @@ pub struct AppState {
     pub settings: Mutex<Settings>,
     pub active_project: Mutex<Option<Project>>,
     pub runner: RunnerManager,
+    pub sync: SyncManager,
 }
 
 impl AppState {
@@ -42,6 +46,7 @@ impl AppState {
             settings: Mutex::new(settings),
             active_project: Mutex::new(None),
             runner: RunnerManager::new(),
+            sync: SyncManager::new(),
         }
     }
 }
@@ -62,6 +67,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::show_interface,
             commands::preview_generate,
             commands::apply_generate,
+            commands::sync_workspace,
+            commands::convert_node_to_handwritten,
+            commands::add_handwritten_node,
+            commands::list_package_source_candidates,
             commands::open_devtools,
             commands::start_build,
             commands::cancel_build,
@@ -77,6 +86,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .typ::<BuildFinishedEvent>()
         .typ::<RunOutputEvent>()
         .typ::<RunExitedEvent>()
+        .typ::<ProjectSyncedEvent>()
 }
 
 pub fn export_typescript_bindings(output_path: impl AsRef<Path>) -> Result<(), String> {
@@ -110,6 +120,7 @@ pub fn run() {
 
     let app_state = AppState::initialize();
     let runner_for_exit = app_state.runner.clone();
+    let sync_for_exit = app_state.sync.clone();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -122,6 +133,7 @@ pub fn run() {
         .on_window_event(move |_window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 runner_for_exit.stop_all();
+                sync_for_exit.stop_watching();
             }
         })
         .run(tauri::generate_context!())

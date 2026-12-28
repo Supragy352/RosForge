@@ -146,11 +146,44 @@ describe("useRunnerStore (M2 build, run, streaming events & buildBeforeRun polic
 
   it("streams build output, switches to Problems tab on diagnostic failure, and prevents concurrent builds", async () => {
     const cleanup = await useRunnerStore.getState().initListeners();
-    expect(eventBus.listenMock).toHaveBeenCalledTimes(4);
+    expect(eventBus.listenMock).toHaveBeenCalledTimes(5);
 
     // Calling initListeners again is a no-op
     await useRunnerStore.getState().initListeners();
-    expect(eventBus.listenMock).toHaveBeenCalledTimes(4);
+    expect(eventBus.listenMock).toHaveBeenCalledTimes(5);
+
+    // Verify M4 `rosforge:project-synced` event updates active project and openCodeLocation resolves workspace path
+    const beforeProj = useProjectStore.getState().project!;
+    eventBus.emit("rosforge:project-synced", {
+      project: {
+        ...beforeProj,
+        channels: [
+          ...beforeProj.channels,
+          {
+            id: "ch-synced",
+            kind: "topic",
+            name: "/synced_topic",
+            type: "std_msgs/msg/String",
+          },
+        ],
+      },
+      changedFiles: ["src/py_pubsub/py_pubsub/talker.py"],
+      summary: "Synced 1 file(s) from disk.",
+    });
+    expect(
+      useProjectStore
+        .getState()
+        .project?.channels.some((c) => c.name === "/synced_topic")
+    ).toBe(true);
+
+    await useRunnerStore.getState().openCodeLocation({
+      file: "src/py_pubsub/py_pubsub/talker.py",
+      line: 37,
+    });
+    expect(ipcMocks.openInEditor).toHaveBeenCalledWith(
+      "/tmp/demo_ws/src/py_pubsub/py_pubsub/talker.py",
+      37
+    );
 
     ipcMocks.startBuild.mockResolvedValue({
       buildId: "build-1",

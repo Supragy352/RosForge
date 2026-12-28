@@ -504,7 +504,9 @@ pub fn validate_project(project: &Project) -> Vec<Diagnostic> {
     for ch in &project.channels {
         channels_by_id.insert(ch.id.as_str(), ch);
 
-        if !is_valid_ros_channel_name(&ch.name) {
+        if ch.name == "?" {
+            // Non-literal channel name surfaced by M4 parser (F4.4): warn per attached port below, do not block codegen.
+        } else if !is_valid_ros_channel_name(&ch.name) {
             diagnostics.push(diag(
                 DiagnosticSeverity::Error,
                 format!(
@@ -520,7 +522,7 @@ pub fn validate_project(project: &Project) -> Vec<Diagnostic> {
             ChannelKind::Service => 1,
             ChannelKind::Action => 2,
         };
-        if !seen_channels.insert((kind_tag, ch.name.as_str())) {
+        if ch.name != "?" && !seen_channels.insert((kind_tag, ch.name.as_str())) {
             diagnostics.push(diag(
                 DiagnosticSeverity::Error,
                 format!("Duplicate channel '{}' of the same kind.", ch.name),
@@ -545,6 +547,15 @@ pub fn validate_project(project: &Project) -> Vec<Diagnostic> {
                 format!(
                     "Channel '{}' has invalid interface type '{}' (expected {}).",
                     ch.name, ch.interface_type, expected
+                ),
+                Some(ch.id.clone()),
+            ));
+        } else if ch.interface_type.starts_with("unknown_interfaces/") {
+            diagnostics.push(diag(
+                DiagnosticSeverity::Warning,
+                format!(
+                    "Channel '{}' uses unresolved interface type '{}'; pick the ROS 2 package type in the Inspector.",
+                    ch.name, ch.interface_type
                 ),
                 Some(ch.id.clone()),
             ));
@@ -685,6 +696,18 @@ pub fn validate_project(project: &Project) -> Vec<Diagnostic> {
                                     qos: &port.qos,
                                 });
                         }
+                        if ch.name == "?" {
+                            diagnostics.push(Diagnostic {
+                                severity: DiagnosticSeverity::Warning,
+                                message: format!(
+                                    "Port on node '{}' uses a non-literal channel name ('?') in source code.",
+                                    node.name
+                                ),
+                                target_id: Some(port.id.clone()),
+                                file: port.code_location.as_ref().map(|c| c.file.clone()),
+                                line: port.code_location.as_ref().map(|c| c.line),
+                            });
+                        }
                         if let Some(ref behavior) = port.behavior {
                             validate_behavior(
                                 behavior,
@@ -703,6 +726,17 @@ pub fn validate_project(project: &Project) -> Vec<Diagnostic> {
             // Params
             let mut seen_params: HashSet<&str> = HashSet::new();
             for param in &node.params {
+                if param.name == "?" && param.origin == crate::model::ItemOrigin::Code {
+                    diagnostics.push(diag(
+                        DiagnosticSeverity::Warning,
+                        format!(
+                            "Parameter on node '{}' uses a non-literal name ('?') in source code.",
+                            node.name
+                        ),
+                        Some(param.id.clone()),
+                    ));
+                    continue;
+                }
                 if !is_valid_param_name(&param.name) {
                     diagnostics.push(diag(
                         DiagnosticSeverity::Error,

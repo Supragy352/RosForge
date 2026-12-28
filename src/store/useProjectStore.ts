@@ -19,6 +19,7 @@ import {
   type Port,
   type PortKind,
   type Project,
+  type ProjectSyncedEvent,
   type RosChannel,
   type RosNode,
   type Timer,
@@ -211,6 +212,16 @@ interface ProjectStoreState {
   applyGenerate: (
     resolutions: Record<string, FileResolution>
   ) => Promise<ApplyGenerateResult | null>;
+
+  syncing: boolean;
+  applyExternalSync: (event: ProjectSyncedEvent) => void;
+  syncWorkspaceNow: () => Promise<boolean>;
+  convertNodeToHandwritten: (
+    pkgId: string,
+    nodeId: string,
+    removeRegionMarkers: boolean
+  ) => Promise<boolean>;
+  addHandwrittenNode: (pkgId: string, sourcePath: string) => Promise<boolean>;
 }
 
 export const useProjectStore = create<ProjectStoreState>()(
@@ -248,6 +259,7 @@ export const useProjectStore = create<ProjectStoreState>()(
         generateModalOpen: false,
         generatePreview: null,
         generating: false,
+        syncing: false,
         focusTargetId: null,
 
         appendLog: (level, text) =>
@@ -773,6 +785,13 @@ export const useProjectStore = create<ProjectStoreState>()(
           for (const pkg of current.packages) {
             const node = pkg.nodes.find((n) => n.id === nodeId);
             if (node) {
+              if (node.ownership === "handwritten") {
+                get().appendLog(
+                  "warn",
+                  `Handwritten node '${node.name}' is owned by source code; edit its source file to add or remove ports.`
+                );
+                return null;
+              }
               if (
                 node.ports.some(
                   (pt) => pt.channelId === channelId && pt.kind === kind
@@ -827,16 +846,19 @@ export const useProjectStore = create<ProjectStoreState>()(
               p.id === pkgId
                 ? {
                     ...p,
-                    nodes: p.nodes.map((n) =>
-                      n.id === nodeId
-                        ? {
-                            ...n,
-                            ports: n.ports.map((pt) =>
-                              pt.id === portId ? { ...pt, ...patch } : pt
-                            ),
-                          }
-                        : n
-                    ),
+                    nodes: p.nodes.map((n) => {
+                      if (n.id !== nodeId || n.ownership === "handwritten") {
+                        return n;
+                      }
+                      return {
+                        ...n,
+                        ports: n.ports.map((pt) =>
+                          pt.id === portId && pt.origin !== "code"
+                            ? { ...pt, ...patch }
+                            : pt
+                        ),
+                      };
+                    }),
                   }
                 : p
             ),
@@ -844,6 +866,18 @@ export const useProjectStore = create<ProjectStoreState>()(
         },
 
         deletePort: (pkgId, nodeId, portId) => {
+          const cur = get().project;
+          const curNode = cur?.packages
+            .find((p) => p.id === pkgId)
+            ?.nodes.find((n) => n.id === nodeId);
+          const curPort = curNode?.ports.find((pt) => pt.id === portId);
+          if (curNode?.ownership === "handwritten" || curPort?.origin === "code") {
+            get().appendLog(
+              "warn",
+              `Port on '${curNode?.name ?? "node"}' is defined in source code (origin: code) and cannot be removed from the canvas.`
+            );
+            return;
+          }
           get().mutateProject((prev) => ({
             ...prev,
             packages: prev.packages.map((p) =>
@@ -866,7 +900,7 @@ export const useProjectStore = create<ProjectStoreState>()(
           if (!current) return;
           const pkg = current.packages.find((p) => p.id === pkgId);
           const node = pkg?.nodes.find((n) => n.id === nodeId);
-          if (!node) return;
+          if (!node || node.ownership === "handwritten") return;
           let idx = node.params.length + 1;
           let name = `param_${idx}`;
           while (node.params.some((pr) => pr.name === name)) {
@@ -906,11 +940,13 @@ export const useProjectStore = create<ProjectStoreState>()(
                 ? {
                     ...p,
                     nodes: p.nodes.map((n) =>
-                      n.id === nodeId
+                      n.id === nodeId && n.ownership !== "handwritten"
                         ? {
                             ...n,
                             params: n.params.map((pr) =>
-                              pr.id === paramId ? { ...pr, ...patch } : pr
+                              pr.id === paramId && pr.origin !== "code"
+                                ? { ...pr, ...patch }
+                                : pr
                             ),
                           }
                         : n
@@ -929,10 +965,12 @@ export const useProjectStore = create<ProjectStoreState>()(
                 ? {
                     ...p,
                     nodes: p.nodes.map((n) =>
-                      n.id === nodeId
+                      n.id === nodeId && n.ownership !== "handwritten"
                         ? {
                             ...n,
-                            params: n.params.filter((pr) => pr.id !== paramId),
+                            params: n.params.filter(
+                              (pr) => pr.id !== paramId || pr.origin === "code"
+                            ),
                           }
                         : n
                     ),
@@ -947,7 +985,7 @@ export const useProjectStore = create<ProjectStoreState>()(
           if (!current) return;
           const pkg = current.packages.find((p) => p.id === pkgId);
           const node = pkg?.nodes.find((n) => n.id === nodeId);
-          if (!node) return;
+          if (!node || node.ownership === "handwritten") return;
           let idx = node.timers.length + 1;
           let name = `timer_${idx}`;
           while (node.timers.some((t) => t.name === name)) {
@@ -986,11 +1024,13 @@ export const useProjectStore = create<ProjectStoreState>()(
                 ? {
                     ...p,
                     nodes: p.nodes.map((n) =>
-                      n.id === nodeId
+                      n.id === nodeId && n.ownership !== "handwritten"
                         ? {
                             ...n,
                             timers: n.timers.map((t) =>
-                              t.id === timerId ? { ...t, ...patch } : t
+                              t.id === timerId && t.origin !== "code"
+                                ? { ...t, ...patch }
+                                : t
                             ),
                           }
                         : n
@@ -1009,10 +1049,12 @@ export const useProjectStore = create<ProjectStoreState>()(
                 ? {
                     ...p,
                     nodes: p.nodes.map((n) =>
-                      n.id === nodeId
+                      n.id === nodeId && n.ownership !== "handwritten"
                         ? {
                             ...n,
-                            timers: n.timers.filter((t) => t.id !== timerId),
+                            timers: n.timers.filter(
+                              (t) => t.id !== timerId || t.origin === "code"
+                            ),
                           }
                         : n
                     ),
@@ -1198,6 +1240,130 @@ export const useProjectStore = create<ProjectStoreState>()(
             set({ generating: false });
             get().appendLog("error", `Code generation failed: ${formatErr(err)}`);
             return null;
+          }
+        },
+
+        applyExternalSync: (event) => {
+          const current = get().project;
+          if (!current || current.workspacePath !== event.project.workspacePath) {
+            return;
+          }
+          // Preserve current frontend canvas positions for existing items while adopting backend placements for newly discovered channels/nodes
+          const mergedPositions = {
+            ...event.project.canvas.positions,
+            ...current.canvas.positions,
+          };
+          const mergedProject: Project = {
+            ...event.project,
+            canvas: {
+              ...event.project.canvas,
+              positions: mergedPositions,
+              viewport: current.canvas.viewport,
+            },
+          };
+          set({
+            project: mergedProject,
+            dirty: false,
+            lastSavedAt: Date.now(),
+          });
+          get().appendLog("info", event.summary);
+          void get().runValidation();
+        },
+
+        syncWorkspaceNow: async () => {
+          const { project } = get();
+          if (!project) return false;
+          set({ syncing: true });
+          try {
+            const res = await commands.syncWorkspace(project);
+            set({
+              project: res.project,
+              dirty: false,
+              syncing: false,
+              lastSavedAt: Date.now(),
+            });
+            get().appendLog(
+              "info",
+              res.syncedFiles.length > 0
+                ? `Synced ${res.syncedFiles.length} source file(s) (${res.updatedNodes} node(s) updated, ${res.createdChannels} channel(s) added).`
+                : "Workspace source files are already in sync with the graph."
+            );
+            await get().runValidation();
+            return true;
+          } catch (err) {
+            set({ syncing: false });
+            get().appendLog("error", `Workspace sync failed: ${formatErr(err)}`);
+            return false;
+          }
+        },
+
+        convertNodeToHandwritten: async (pkgId, nodeId, removeRegionMarkers) => {
+          const { project } = get();
+          if (!project) return false;
+          try {
+            const updated = await commands.convertNodeToHandwritten({
+              project,
+              packageId: pkgId,
+              nodeId,
+              removeRegionMarkers,
+            });
+            set({
+              project: updated,
+              dirty: false,
+              lastSavedAt: Date.now(),
+            });
+            get().appendLog(
+              "info",
+              `Converted node to handwritten${removeRegionMarkers ? " (stripped region markers)" : ""}.`
+            );
+            await get().runValidation();
+            return true;
+          } catch (err) {
+            get().appendLog(
+              "error",
+              `Convert to handwritten failed: ${formatErr(err)}`
+            );
+            return false;
+          }
+        },
+
+        addHandwrittenNode: async (pkgId, sourcePath) => {
+          const { project } = get();
+          if (!project) return false;
+          try {
+            const prevIds = new Set(
+              project.packages
+                .find((p) => p.id === pkgId)
+                ?.nodes.map((n) => n.id) ?? []
+            );
+            const updated = await commands.addHandwrittenNode({
+              project,
+              packageId: pkgId,
+              sourcePath: sourcePath.trim(),
+            });
+            const addedNode = updated.packages
+              .find((p) => p.id === pkgId)
+              ?.nodes.find((n) => !prevIds.has(n.id));
+            set({
+              project: updated,
+              dirty: false,
+              lastSavedAt: Date.now(),
+              selected: addedNode
+                ? { kind: "node", id: addedNode.id, packageId: pkgId }
+                : get().selected,
+            });
+            get().appendLog(
+              "info",
+              `Registered handwritten node '${addedNode?.name ?? sourcePath.trim()}' and updated package build files.`
+            );
+            await get().runValidation();
+            return true;
+          } catch (err) {
+            get().appendLog(
+              "error",
+              `Add handwritten node failed: ${formatErr(err)}`
+            );
+            return false;
           }
         },
       };

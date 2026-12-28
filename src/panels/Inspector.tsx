@@ -1,11 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Box,
   ChevronDown,
   ChevronRight,
   Clock,
+  Code2,
   Cpu,
   ExternalLink,
+  FolderOpen,
   Play,
   Plus,
   Radio,
@@ -14,22 +16,23 @@ import {
   Sliders,
   Trash2,
 } from "lucide-react";
-import type {
-  CustomQos,
-  LaunchFile,
-  Package,
-  PackageLang,
-  Param,
-  ParamType,
-  ParamValue,
-  Port,
-  QosDurability,
-  QosHistory,
-  QosPreset,
-  QosReliability,
-  RosChannel,
-  RosNode,
-  Timer,
+import {
+  commands,
+  type CustomQos,
+  type LaunchFile,
+  type Package,
+  type PackageLang,
+  type Param,
+  type ParamType,
+  type ParamValue,
+  type Port,
+  type QosDurability,
+  type QosHistory,
+  type QosPreset,
+  type QosReliability,
+  type RosChannel,
+  type RosNode,
+  type Timer,
 } from "../bindings";
 import {
   defaultParamValueForType,
@@ -39,6 +42,7 @@ import {
 } from "../store/useProjectStore";
 import { useRunnerStore } from "../store/useRunnerStore";
 import { behaviorLabel, isBehaviorHostPortKind } from "../utils/behaviors";
+import { pickSourceFileDialog } from "../utils/dialog";
 import { BehaviorEditor } from "./BehaviorEditor";
 
 const LICENSES = [
@@ -216,7 +220,27 @@ function PackageInspector({ pkg }: { pkg: Package }) {
   const updatePackage = useProjectStore((s) => s.updatePackage);
   const deletePackage = useProjectStore((s) => s.deletePackage);
   const updateLaunchFile = useProjectStore((s) => s.updateLaunchFile);
+  const addHandwrittenNode = useProjectStore((s) => s.addHandwrittenNode);
   const [tab, setTab] = useState<"props" | "launch">("props");
+  const [hwOpen, setHwOpen] = useState(false);
+  const [hwSourcePath, setHwSourcePath] = useState("");
+  const [hwCandidates, setHwCandidates] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!hwOpen || !project) return;
+    let active = true;
+    void commands
+      .listPackageSourceCandidates(project, pkg.id)
+      .then((res) => {
+        if (active) setHwCandidates(res.files);
+      })
+      .catch(() => {
+        if (active) setHwCandidates([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [hwOpen, project, pkg.id, pkg.nodes.length]);
 
   const hasGeneratedFiles = useMemo(() => {
     const hashes = project?.generatedFileHashes ?? {};
@@ -394,6 +418,108 @@ function PackageInspector({ pkg }: { pkg: Package }) {
               />
             </Field>
           </SubPanel>
+
+          <SubPanel
+            title="Handwritten Sources"
+            right={
+              <button
+                type="button"
+                onClick={() => setHwOpen((v) => !v)}
+                className="bl-btn !h-[18px] !px-1.5 !text-[10px]"
+              >
+                <Code2 className="h-2.5 w-2.5 text-[#70b2ff]" />
+                {hwOpen ? "Close" : "Add…"}
+              </button>
+            }
+          >
+            {!hwOpen ? (
+              <div className="text-[10.5px] text-[var(--bl-text-dim)]">
+                Import an existing{" "}
+                <code className="font-mono">
+                  {pkg.lang === "python" ? ".py" : ".cpp"}
+                </code>{" "}
+                node file inside <code className="font-mono">src/{pkg.name}/</code>{" "}
+                and register it in{" "}
+                <code className="font-mono">
+                  {pkg.lang === "python" ? "setup.py" : "CMakeLists.txt"}
+                </code>
+                .
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex items-center gap-1">
+                  <input
+                    type="text"
+                    value={hwSourcePath}
+                    onChange={(e) => setHwSourcePath(e.target.value)}
+                    placeholder={
+                      pkg.lang === "python"
+                        ? `${pkg.name}/my_node.py`
+                        : "src/my_node.cpp"
+                    }
+                    className="inspector-input flex-1 font-mono text-[11px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ws = project?.workspacePath ?? "";
+                      const defaultDir = ws ? `${ws.replace(/\/+$/, "")}/src/${pkg.name}` : undefined;
+                      const picked = await pickSourceFileDialog(
+                        `Pick ${pkg.lang === "python" ? "Python" : "C++"} ROS 2 Node Source`,
+                        pkg.lang === "python" ? ["py"] : ["cpp", "cc", "cxx"],
+                        defaultDir
+                      );
+                      if (picked) setHwSourcePath(picked);
+                    }}
+                    title="Browse source file"
+                    className="bl-btn !h-[22px] !px-1.5"
+                  >
+                    <FolderOpen className="h-3 w-3 text-[#ed9e5c]" />
+                  </button>
+                </div>
+
+                {hwCandidates.length > 0 && (
+                  <div className="space-y-0.5">
+                    <span className="block text-[10px] text-[var(--bl-text-muted)]">
+                      Unregistered files in src/{pkg.name}/:
+                    </span>
+                    <div className="max-h-28 space-y-[1px] overflow-y-auto rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] p-0.5">
+                      {hwCandidates.map((cand) => (
+                        <button
+                          key={cand}
+                          type="button"
+                          onClick={() => setHwSourcePath(cand)}
+                          className={`block w-full truncate rounded-[2px] px-2 py-[2px] text-left font-mono text-[10.5px] ${
+                            hwSourcePath === cand
+                              ? "bg-[var(--bl-accent)] text-white"
+                              : "text-[var(--bl-text)] hover:bg-white/[0.06]"
+                          }`}
+                        >
+                          {cand}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={!hwSourcePath.trim()}
+                  onClick={async () => {
+                    const ok = await addHandwrittenNode(pkg.id, hwSourcePath);
+                    if (ok) {
+                      setHwSourcePath("");
+                      setHwOpen(false);
+                    }
+                  }}
+                  className="bl-btn-primary w-full justify-center"
+                >
+                  <Plus className="h-3 w-3" />
+                  Add Handwritten Node
+                </button>
+              </div>
+            )}
+          </SubPanel>
         </>
       ) : (
         <SubPanel title={`Launch (${pkg.nodes.length} nodes)`}>
@@ -563,11 +689,13 @@ function PortRowEditor({
 }) {
   const updatePort = useProjectStore((s) => s.updatePort);
   const deletePort = useProjectStore((s) => s.deletePort);
+  const openCodeLocation = useRunnerStore((s) => s.openCodeLocation);
   const [expanded, setExpanded] = useState(false);
 
   const nodeId = node.id;
   const channelName = channel?.name ?? "(missing)";
   const behBadge = behaviorLabel(port.behavior);
+  const isCodeOwned = port.origin === "code" || node.ownership === "handwritten";
 
   const presetValue = port.qos.preset;
   const customQos: CustomQos =
@@ -613,29 +741,73 @@ function PortRowEditor({
             {port.kind}
           </span>
           <span className="truncate font-mono text-[11px]">{channelName}</span>
+          {port.origin === "code" && (
+            <span
+              title="Parsed from source code (origin: code)"
+              className="shrink-0 rounded-[2px] bg-black/30 px-1 py-[1px] font-mono text-[9px] text-[#70b2ff]"
+            >
+              &lt;/&gt;
+            </span>
+          )}
           {behBadge && (
             <span className="shrink-0 rounded-[2px] bg-[var(--bl-accent)]/30 px-1 py-[1px] font-mono text-[9px] text-[#9ec3ff]">
               {behBadge}
             </span>
           )}
         </button>
-        <button
-          type="button"
-          onClick={() => deletePort(pkgId, nodeId, port.id)}
-          className="rounded-[2px] p-0.5 text-[#ff6b78] hover:bg-white/[0.06]"
-          title="Delete port"
-        >
-          <Trash2 className="h-3 w-3" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {port.codeLocation && (
+            <button
+              type="button"
+              onClick={() => void openCodeLocation(port.codeLocation!)}
+              title={`Open in editor (${port.codeLocation.file}:${port.codeLocation.line})`}
+              className="bl-btn !h-[18px] !px-1 font-mono !text-[9.5px] text-[#70b2ff]"
+            >
+              <ExternalLink className="h-2.5 w-2.5" />
+              L{port.codeLocation.line}
+            </button>
+          )}
+          {!isCodeOwned && (
+            <button
+              type="button"
+              onClick={() => deletePort(pkgId, nodeId, port.id)}
+              className="rounded-[2px] p-0.5 text-[#ff6b78] hover:bg-white/[0.06]"
+              title="Delete port"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          )}
+        </div>
       </div>
 
       {expanded && (
         <div className="mt-2 space-y-2 border-t border-[var(--bl-input-border)] pt-2">
+          {isCodeOwned && (
+            <div className="flex items-center justify-between gap-2 rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-node-inset)] px-2 py-1 text-[10px] text-[var(--bl-text-muted)]">
+              <span>Read-only: defined in source code.</span>
+              {port.codeLocation && (
+                <button
+                  type="button"
+                  onClick={() => void openCodeLocation(port.codeLocation!)}
+                  className="inline-flex shrink-0 items-center gap-1 text-[#70b2ff] hover:underline"
+                >
+                  <ExternalLink className="h-2.5 w-2.5" />
+                  Open in editor
+                </button>
+              )}
+            </div>
+          )}
           <Field label="QoS Profile">
             <select
+              disabled={isCodeOwned}
+              title={
+                isCodeOwned
+                  ? "QoS is parsed from source code; edit in your external editor."
+                  : undefined
+              }
               value={presetValue}
               onChange={(e) => setPreset(e.target.value)}
-              className="inspector-input text-[11px]"
+              className="inspector-input text-[11px] disabled:opacity-60"
             >
               <option value="default">default (Reliable, depth 10)</option>
               <option value="sensor_data">sensor_data (Best Effort)</option>
@@ -727,7 +899,7 @@ function PortRowEditor({
             </div>
           )}
 
-          {isBehaviorHostPortKind(port.kind) && (
+          {!isCodeOwned && isBehaviorHostPortKind(port.kind) && (
             <BehaviorEditor
               hostKind={port.kind}
               node={node}
@@ -763,6 +935,7 @@ function TimerRowEditor({
   const [expanded, setExpanded] = useState(false);
 
   const behBadge = behaviorLabel(timer.behavior);
+  const isCodeOwned = timer.origin === "code" || node.ownership === "handwritten";
   const displayVal =
     timerUnit === "ms"
       ? timer.periodMs
@@ -771,16 +944,28 @@ function TimerRowEditor({
   return (
     <div className="space-y-1.5 rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] p-1.5">
       <div className="flex items-center gap-1">
+        {timer.origin === "code" && (
+          <span
+            title="Parsed from source code (origin: code)"
+            className="rounded-[2px] bg-black/30 px-1 py-[1px] font-mono text-[9px] text-[#70b2ff]"
+          >
+            &lt;/&gt;
+          </span>
+        )}
         <input
           type="text"
+          disabled={isCodeOwned}
+          title={isCodeOwned ? "Timer defined in source code (read-only)" : undefined}
           value={timer.name}
           onChange={(e) =>
             updateTimer(pkgId, node.id, timer.id, { name: e.target.value })
           }
-          className="inspector-input min-w-0 flex-1 font-mono text-[11px]"
+          className="inspector-input min-w-0 flex-1 font-mono text-[11px] disabled:opacity-60"
         />
         <input
           type="number"
+          disabled={isCodeOwned}
+          title={isCodeOwned ? "Timer period defined in source code (read-only)" : undefined}
           min={timerUnit === "ms" ? 1 : 0.01}
           step={timerUnit === "ms" ? 10 : 0.5}
           value={displayVal}
@@ -793,31 +978,35 @@ function TimerRowEditor({
                 : Math.max(1, Math.round(1000 / n));
             updateTimer(pkgId, node.id, timer.id, { periodMs });
           }}
-          className="inspector-input w-16 font-mono text-[11px]"
+          className="inspector-input w-16 font-mono text-[11px] disabled:opacity-60"
         />
         <span className="font-mono text-[10px] text-[var(--bl-text-dim)]">
           {timerUnit}
         </span>
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className={`bl-btn !h-[21px] !px-1.5 font-mono !text-[9.5px] ${
-            behBadge ? "!border-[var(--bl-accent)] !bg-[var(--bl-accent)] !text-white" : ""
-          }`}
-          title="Configure timer behavior template"
-        >
-          {behBadge ?? "Mod"}
-        </button>
-        <button
-          type="button"
-          onClick={() => deleteTimer(pkgId, node.id, timer.id)}
-          className="rounded-[2px] p-1 text-[#ff6b78] hover:bg-white/[0.06]"
-        >
-          <Trash2 className="h-3 w-3" />
-        </button>
+        {!isCodeOwned && (
+          <>
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className={`bl-btn !h-[21px] !px-1.5 font-mono !text-[9.5px] ${
+                behBadge ? "!border-[var(--bl-accent)] !bg-[var(--bl-accent)] !text-white" : ""
+              }`}
+              title="Configure timer behavior template"
+            >
+              {behBadge ?? "Mod"}
+            </button>
+            <button
+              type="button"
+              onClick={() => deleteTimer(pkgId, node.id, timer.id)}
+              className="rounded-[2px] p-1 text-[#ff6b78] hover:bg-white/[0.06]"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          </>
+        )}
       </div>
 
-      {expanded && (
+      {!isCodeOwned && expanded && (
         <BehaviorEditor
           hostKind="timer"
           node={node}
@@ -835,30 +1024,44 @@ function TimerRowEditor({
 function ParamRowEditor({
   pkgId,
   nodeId,
+  isHandwrittenNode,
   param,
 }: {
   pkgId: string;
   nodeId: string;
+  isHandwrittenNode: boolean;
   param: Param;
 }) {
   const updateParam = useProjectStore((s) => s.updateParam);
   const deleteParam = useProjectStore((s) => s.deleteParam);
   const [draft, setDraft] = useState(() => formatParamValue(param.default));
   const [parseErr, setParseErr] = useState<string | null>(null);
+  const isCodeOwned = param.origin === "code" || isHandwrittenNode;
 
   return (
     <div className="space-y-1.5 rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] p-1.5">
       <div className="flex items-center gap-1">
+        {param.origin === "code" && (
+          <span
+            title="Parsed from source code (origin: code)"
+            className="rounded-[2px] bg-black/30 px-1 py-[1px] font-mono text-[9px] text-[#70b2ff]"
+          >
+            &lt;/&gt;
+          </span>
+        )}
         <input
           type="text"
+          disabled={isCodeOwned}
+          title={isCodeOwned ? "Parameter declared in source code (read-only)" : undefined}
           value={param.name}
           onChange={(e) =>
             updateParam(pkgId, nodeId, param.id, { name: e.target.value })
           }
           placeholder="param_name"
-          className="inspector-input flex-1 font-mono text-[11px]"
+          className="inspector-input flex-1 font-mono text-[11px] disabled:opacity-60"
         />
         <select
+          disabled={isCodeOwned}
           value={param.type}
           onChange={(e) => {
             const nextType = e.target.value as ParamType;
@@ -870,7 +1073,7 @@ function ParamRowEditor({
               default: nextVal,
             });
           }}
-          className="inspector-input w-24 text-[11px]"
+          className="inspector-input w-24 text-[11px] disabled:opacity-60"
         >
           {PARAM_TYPES.map((t) => (
             <option key={t} value={t}>
@@ -878,19 +1081,22 @@ function ParamRowEditor({
             </option>
           ))}
         </select>
-        <button
-          type="button"
-          onClick={() => deleteParam(pkgId, nodeId, param.id)}
-          className="rounded-[2px] p-1 text-[#ff6b78] hover:bg-white/[0.06]"
-        >
-          <Trash2 className="h-3 w-3" />
-        </button>
+        {!isCodeOwned && (
+          <button
+            type="button"
+            onClick={() => deleteParam(pkgId, nodeId, param.id)}
+            className="rounded-[2px] p-1 text-[#ff6b78] hover:bg-white/[0.06]"
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        )}
       </div>
 
       {param.type === "bool" ? (
         <label className="flex items-center gap-2 text-[11px] text-[var(--bl-text-muted)]">
           <input
             type="checkbox"
+            disabled={isCodeOwned}
             checked={param.default.kind === "bool" && param.default.value}
             onChange={(e) => {
               setDraft(e.target.checked ? "true" : "false");
@@ -905,6 +1111,7 @@ function ParamRowEditor({
         <div>
           <input
             type="text"
+            disabled={isCodeOwned}
             value={draft}
             onChange={(e) => {
               const raw = e.target.value;
@@ -918,7 +1125,7 @@ function ParamRowEditor({
               }
             }}
             placeholder="Default value"
-            className={`inspector-input font-mono text-[11px] ${
+            className={`inspector-input font-mono text-[11px] disabled:opacity-60 ${
               parseErr ? "!border-[#ff596c]" : ""
             }`}
           />
@@ -928,15 +1135,17 @@ function ParamRowEditor({
         </div>
       )}
 
-      <input
-        type="text"
-        value={param.description}
-        onChange={(e) =>
-          updateParam(pkgId, nodeId, param.id, { description: e.target.value })
-        }
-        placeholder="Description (optional)"
-        className="inspector-input text-[11px]"
-      />
+      {!isCodeOwned && (
+        <input
+          type="text"
+          value={param.description}
+          onChange={(e) =>
+            updateParam(pkgId, nodeId, param.id, { description: e.target.value })
+          }
+          placeholder="Description (optional)"
+          className="inspector-input text-[11px]"
+        />
+      )}
     </div>
   );
 }
@@ -947,10 +1156,19 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
   const deleteNode = useProjectStore((s) => s.deleteNode);
   const addParam = useProjectStore((s) => s.addParam);
   const addTimer = useProjectStore((s) => s.addTimer);
+  const convertNodeToHandwritten = useProjectStore(
+    (s) => s.convertNodeToHandwritten
+  );
+  const syncWorkspaceNow = useProjectStore((s) => s.syncWorkspaceNow);
+  const syncing = useProjectStore((s) => s.syncing);
   const building = useRunnerStore((s) => s.building);
   const runSingleNode = useRunnerStore((s) => s.runSingleNode);
   const openNodeSource = useRunnerStore((s) => s.openNodeSource);
   const [timerUnit, setTimerUnit] = useState<"ms" | "hz">("ms");
+  const [convertPromptOpen, setConvertPromptOpen] = useState(false);
+  const [stripMarkers, setStripMarkers] = useState(true);
+
+  const isHandwritten = node.ownership === "handwritten";
 
   const pkg = project?.packages.find((p) => p.id === pkgId) ?? null;
   const channelsById = useMemo(
@@ -1014,9 +1232,15 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
         <Field label="Node Name">
           <input
             type="text"
+            disabled={isHandwritten}
+            title={
+              isHandwritten
+                ? "Handwritten node name is parsed from source code"
+                : undefined
+            }
             value={node.name}
             onChange={(e) => handleNameChange(e.target.value)}
-            className="inspector-input font-mono"
+            className="inspector-input font-mono disabled:opacity-60"
           />
         </Field>
         <div className="grid grid-cols-2 gap-1.5">
@@ -1033,11 +1257,17 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
           <Field label="Class Name">
             <input
               type="text"
+              disabled={isHandwritten}
+              title={
+                isHandwritten
+                  ? "Handwritten class name is parsed from source code"
+                  : undefined
+              }
               value={node.className}
               onChange={(e) =>
                 updateNode(pkgId, node.id, { className: e.target.value })
               }
-              className="inspector-input font-mono"
+              className="inspector-input font-mono disabled:opacity-60"
             />
           </Field>
         </div>
@@ -1045,20 +1275,92 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
           <Field label="Namespace">
             <input
               type="text"
+              disabled={isHandwritten}
               value={node.namespace}
               onChange={(e) =>
                 updateNode(pkgId, node.id, { namespace: e.target.value })
               }
               placeholder="/"
-              className="inspector-input font-mono"
+              className="inspector-input font-mono disabled:opacity-60"
             />
           </Field>
           <Field label="Ownership">
-            <div className="rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] px-2 py-[3px] font-mono text-[11px] capitalize text-[var(--bl-text-muted)]">
-              {node.ownership}
+            <div className="flex items-center justify-between rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-input-bg)] px-2 py-[3px] font-mono text-[11px] capitalize text-[var(--bl-text-muted)]">
+              <span>{node.ownership}</span>
+              {!isHandwritten && (
+                <button
+                  type="button"
+                  onClick={() => setConvertPromptOpen((v) => !v)}
+                  className="text-[10px] text-[#70b2ff] hover:underline"
+                >
+                  Convert…
+                </button>
+              )}
             </div>
           </Field>
         </div>
+
+        {!isHandwritten && convertPromptOpen && (
+          <div className="space-y-2 rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-node-inset)] p-2 text-[10.5px]">
+            <div className="font-medium text-[var(--bl-text-hi)]">
+              Convert &lsquo;{node.name}&rsquo; to Handwritten?
+            </div>
+            <div className="text-[var(--bl-text-muted)]">
+              RosForge will stop overwriting this node&rsquo;s source file while
+              keeping <code className="font-mono">package.xml</code> and build
+              targets managed. One-way in v1.
+            </div>
+            <label className="flex items-center gap-1.5 text-[var(--bl-text)]">
+              <input
+                type="checkbox"
+                checked={stripMarkers}
+                onChange={(e) => setStripMarkers(e.target.checked)}
+              />
+              <span>Remove rosforge:user region markers</span>
+            </label>
+            <div className="flex items-center justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => setConvertPromptOpen(false)}
+                className="bl-btn !h-[20px] !px-2 !text-[10px]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const ok = await convertNodeToHandwritten(
+                    pkgId,
+                    node.id,
+                    stripMarkers
+                  );
+                  if (ok) setConvertPromptOpen(false);
+                }}
+                className="bl-btn-primary !h-[20px] !px-2 !text-[10px]"
+              >
+                Convert to Handwritten
+              </button>
+            </div>
+          </div>
+        )}
+
+        {isHandwritten && (
+          <div className="flex items-center justify-between gap-2 rounded-[3px] border border-[var(--bl-input-border)] bg-[var(--bl-node-inset)] px-2 py-1.5 text-[10.5px] text-[var(--bl-text-muted)]">
+            <span className="truncate font-mono" title={node.sourceFile ?? undefined}>
+              &lt;/&gt; {node.sourceFile ?? "handwritten source"}
+            </span>
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={() => void syncWorkspaceNow()}
+              title="Re-parse handwritten source from disk"
+              className="bl-btn !h-[18px] shrink-0 !px-1.5 !text-[9.5px]"
+            >
+              <RefreshCw className={`h-2.5 w-2.5 ${syncing ? "animate-spin" : ""}`} />
+              Sync
+            </button>
+          </div>
+        )}
       </SubPanel>
 
       <SubPanel title={`Sockets & Behaviors (${node.ports.length})`}>
@@ -1085,13 +1387,15 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
       <SubPanel
         title={`Parameters (${node.params.length})`}
         right={
-          <button
-            type="button"
-            onClick={() => addParam(pkgId, node.id)}
-            className="bl-btn !h-[18px] !px-1.5 !text-[10px]"
-          >
-            <Plus className="h-2.5 w-2.5" /> Add
-          </button>
+          !isHandwritten ? (
+            <button
+              type="button"
+              onClick={() => addParam(pkgId, node.id)}
+              className="bl-btn !h-[18px] !px-1.5 !text-[10px]"
+            >
+              <Plus className="h-2.5 w-2.5" /> Add
+            </button>
+          ) : undefined
         }
       >
         {node.params.length === 0 ? (
@@ -1105,6 +1409,7 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
                 key={pr.id}
                 pkgId={pkgId}
                 nodeId={node.id}
+                isHandwrittenNode={isHandwritten}
                 param={pr}
               />
             ))}
@@ -1124,13 +1429,15 @@ function NodeInspector({ pkgId, node }: { pkgId: string; node: RosNode }) {
             >
               {timerUnit}
             </button>
-            <button
-              type="button"
-              onClick={() => addTimer(pkgId, node.id)}
-              className="bl-btn !h-[18px] !px-1.5 !text-[10px]"
-            >
-              <Plus className="h-2.5 w-2.5" /> Add
-            </button>
+            {!isHandwritten && (
+              <button
+                type="button"
+                onClick={() => addTimer(pkgId, node.id)}
+                className="bl-btn !h-[18px] !px-1.5 !text-[10px]"
+              >
+                <Plus className="h-2.5 w-2.5" /> Add
+              </button>
+            )}
           </>
         }
       >

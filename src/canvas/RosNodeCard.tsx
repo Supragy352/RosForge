@@ -1,7 +1,13 @@
 import { memo, useState } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { AlertCircle, AlertTriangle, ChevronDown, ChevronRight, Code2 } from "lucide-react";
-import type { Behavior, PackageLang, PortKind, RosNode } from "../bindings";
+import type {
+  Behavior,
+  CodeLocation,
+  PackageLang,
+  PortKind,
+  RosNode,
+} from "../bindings";
 import { behaviorLabel } from "../utils/behaviors";
 import { channelColorForType } from "./channelColors";
 
@@ -12,6 +18,7 @@ export interface ResolvedPortSummary {
   interfaceType: string;
   origin: "ui" | "code";
   behavior?: Behavior | null;
+  codeLocation?: CodeLocation | null;
 }
 
 export interface RosNodeCardData extends Record<string, unknown> {
@@ -22,6 +29,7 @@ export interface RosNodeCardData extends Record<string, unknown> {
   hasError: boolean;
   hasWarning: boolean;
   isRunning?: boolean;
+  onOpenCodeLocation?: (loc: CodeLocation) => void;
 }
 
 export type RosFlowNode = Node<RosNodeCardData, "rosNode">;
@@ -59,9 +67,18 @@ export const RosNodeCard = memo(function RosNodeCard({
   data,
   selected,
 }: NodeProps<RosFlowNode>) {
-  const { node, lang, ports, hasError, hasWarning, isRunning } = data;
+  const {
+    node,
+    lang,
+    ports,
+    hasError,
+    hasWarning,
+    isRunning,
+    onOpenCodeLocation,
+  } = data;
   const [collapsed, setCollapsed] = useState(false);
   const isPy = lang === "python";
+  const isHandwritten = node.ownership === "handwritten";
 
   const outgoingPorts = ports.filter((p) => OUTGOING_KINDS.has(p.kind));
   const incomingPorts = ports.filter((p) => !OUTGOING_KINDS.has(p.kind));
@@ -179,13 +196,31 @@ export const RosNodeCard = memo(function RosNodeCard({
           {outgoingPorts.map((p) => {
             const color = channelColorForType(p.interfaceType);
             const beh = behaviorLabel(p.behavior);
+            const locHint = p.codeLocation
+              ? `${p.codeLocation.file}:${p.codeLocation.line} (double-click to open in editor)`
+              : undefined;
             return (
               <div
                 key={p.id}
-                className="relative flex h-[21px] items-center justify-end gap-1.5 px-2.5 hover:bg-white/[0.03]"
+                onDoubleClick={(e) => {
+                  if (p.codeLocation && onOpenCodeLocation) {
+                    e.stopPropagation();
+                    onOpenCodeLocation(p.codeLocation);
+                  }
+                }}
+                title={locHint}
+                className={`relative flex h-[21px] items-center justify-end gap-1.5 px-2.5 hover:bg-white/[0.03] ${
+                  p.codeLocation ? "cursor-pointer" : ""
+                }`}
               >
                 {p.origin === "code" && (
-                  <span className="font-mono text-[9px] text-[var(--bl-text-dim)]">
+                  <span
+                    title={
+                      locHint ??
+                      "Parsed from source code (origin: code)"
+                    }
+                    className="rounded-[2px] bg-black/25 px-1 font-mono text-[9px] text-[#70b2ff]"
+                  >
                     &lt;/&gt;
                   </span>
                 )}
@@ -203,6 +238,7 @@ export const RosNodeCard = memo(function RosNodeCard({
                 <Handle
                   id={`out:${p.id}`}
                   type="source"
+                  isConnectable={!isHandwritten}
                   position={Position.Right}
                   title={`${p.kind}: ${p.channelName} (${p.interfaceType})`}
                   style={{
@@ -221,14 +257,27 @@ export const RosNodeCard = memo(function RosNodeCard({
           {incomingPorts.map((p) => {
             const color = channelColorForType(p.interfaceType);
             const beh = behaviorLabel(p.behavior);
+            const locHint = p.codeLocation
+              ? `${p.codeLocation.file}:${p.codeLocation.line} (double-click to open in editor)`
+              : undefined;
             return (
               <div
                 key={p.id}
-                className="relative flex h-[21px] items-center justify-between gap-1.5 px-2.5 hover:bg-white/[0.03]"
+                onDoubleClick={(e) => {
+                  if (p.codeLocation && onOpenCodeLocation) {
+                    e.stopPropagation();
+                    onOpenCodeLocation(p.codeLocation);
+                  }
+                }}
+                title={locHint}
+                className={`relative flex h-[21px] items-center justify-between gap-1.5 px-2.5 hover:bg-white/[0.03] ${
+                  p.codeLocation ? "cursor-pointer" : ""
+                }`}
               >
                 <Handle
                   id={`in:${p.id}`}
                   type="target"
+                  isConnectable={!isHandwritten}
                   position={Position.Left}
                   title={`${p.kind}: ${p.channelName} (${p.interfaceType})`}
                   style={{
@@ -254,7 +303,13 @@ export const RosNodeCard = memo(function RosNodeCard({
                     </span>
                   )}
                   {p.origin === "code" && (
-                    <span className="font-mono text-[9px] text-[var(--bl-text-dim)]">
+                    <span
+                      title={
+                        locHint ??
+                        "Parsed from source code (origin: code)"
+                      }
+                      className="rounded-[2px] bg-black/25 px-1 font-mono text-[9px] text-[#70b2ff]"
+                    >
                       &lt;/&gt;
                     </span>
                   )}
@@ -263,27 +318,37 @@ export const RosNodeCard = memo(function RosNodeCard({
             );
           })}
 
-          {/* Blender Virtual Extension Sockets (`virtual_node_socket_color` hollow pin) */}
-          <div className="relative mt-0.5 flex h-[20px] items-center justify-between px-2.5 text-[10px] text-[var(--bl-text-dim)]">
-            <Handle
-              id="in"
-              type="target"
-              position={Position.Left}
-              title="Connect from Topic, Service, or Action"
-              style={{ left: -5 }}
-              className="!h-[9px] !w-[9px] !translate-x-0 !rounded-full !border-[1.5px] !border-[#808080] !bg-[#232323] transition-transform hover:!scale-125 hover:!border-white"
-            />
-            <span className="font-mono text-[9.5px]">in</span>
-            <span className="font-mono text-[9.5px]">out</span>
-            <Handle
-              id="out"
-              type="source"
-              position={Position.Right}
-              title="Drag to Topic/Service/Action (or drop on canvas to create Topic)"
-              style={{ right: -5 }}
-              className="!h-[9px] !w-[9px] !translate-x-0 !rounded-full !border-[1.5px] !border-[#808080] !bg-[#232323] transition-transform hover:!scale-125 hover:!border-white"
-            />
-          </div>
+          {/* Blender Virtual Extension Sockets (disabled with explanatory tooltip on handwritten nodes per F4.5) */}
+          {isHandwritten ? (
+            <div
+              title="Handwritten node: ports, parameters, and timers are parsed from source code. Edit the source file to change structure."
+              className="relative mt-0.5 flex h-[20px] items-center justify-center gap-1 px-2.5 font-mono text-[9.5px] text-[var(--bl-text-dim)]"
+            >
+              <span>&lt;/&gt;</span>
+              <span>handwritten (edit in code)</span>
+            </div>
+          ) : (
+            <div className="relative mt-0.5 flex h-[20px] items-center justify-between px-2.5 text-[10px] text-[var(--bl-text-dim)]">
+              <Handle
+                id="in"
+                type="target"
+                position={Position.Left}
+                title="Connect from Topic, Service, or Action"
+                style={{ left: -5 }}
+                className="!h-[9px] !w-[9px] !translate-x-0 !rounded-full !border-[1.5px] !border-[#808080] !bg-[#232323] transition-transform hover:!scale-125 hover:!border-white"
+              />
+              <span className="font-mono text-[9.5px]">in</span>
+              <span className="font-mono text-[9.5px]">out</span>
+              <Handle
+                id="out"
+                type="source"
+                position={Position.Right}
+                title="Drag to Topic/Service/Action (or drop on canvas to create Topic)"
+                style={{ right: -5 }}
+                className="!h-[9px] !w-[9px] !translate-x-0 !rounded-full !border-[1.5px] !border-[#808080] !bg-[#232323] transition-transform hover:!scale-125 hover:!border-white"
+              />
+            </div>
+          )}
 
           {/* Blender recessed value boxes for Namespace / Params / Timers */}
           {(node.namespace ||

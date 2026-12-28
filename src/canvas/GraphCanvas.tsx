@@ -39,7 +39,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import type { ChannelKind, PortKind, Project } from "../bindings";
+import type { ChannelKind, CodeLocation, PortKind, Project } from "../bindings";
 import { useAppStore } from "../store/useAppStore";
 import { useProjectStore } from "../store/useProjectStore";
 import { useRunnerStore } from "../store/useRunnerStore";
@@ -107,6 +107,7 @@ function buildFlowElements(
   project: Project,
   diagnostics: Array<{ severity: string; targetId?: string | null }>,
   onQuickAddNode: (pkgId: string) => void,
+  onOpenCodeLocation: (loc: CodeLocation) => void,
   livePositions: Record<string, { x: number; y: number }>,
   measuredSizes: Record<string, MeasuredSize>,
   selectedNodeIds: Set<string>,
@@ -201,6 +202,7 @@ function buildFlowElements(
           interfaceType: ch?.type ?? "",
           origin: pt.origin,
           behavior: pt.behavior,
+          codeLocation: pt.codeLocation ?? null,
         };
       });
 
@@ -229,6 +231,7 @@ function buildFlowElements(
           hasError: nodeHasError,
           hasWarning: nodeHasWarning,
           isRunning: runningNodeIds.has(rosNode.id),
+          onOpenCodeLocation,
         },
       });
 
@@ -325,6 +328,7 @@ function GraphCanvasInner({
   const building = useRunnerStore((s) => s.building);
   const runSingleNode = useRunnerStore((s) => s.runSingleNode);
   const openNodeSource = useRunnerStore((s) => s.openNodeSource);
+  const openCodeLocation = useRunnerStore((s) => s.openCodeLocation);
 
   const rf = useReactFlow();
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -376,12 +380,20 @@ function GraphCanvasInner({
     [addNode]
   );
 
+  const handleOpenCodeLocation = useCallback(
+    (loc: CodeLocation) => {
+      void openCodeLocation(loc);
+    },
+    [openCodeLocation]
+  );
+
   const { nodes, edges } = useMemo(() => {
     if (!project) return { nodes: [], edges: [] };
     return buildFlowElements(
       project,
       diagnostics,
       handleQuickAddNode,
+      handleOpenCodeLocation,
       livePositions,
       measuredSizes,
       selectedNodeIds,
@@ -392,6 +404,7 @@ function GraphCanvasInner({
     project,
     diagnostics,
     handleQuickAddNode,
+    handleOpenCodeLocation,
     livePositions,
     measuredSizes,
     selectedNodeIds,
@@ -689,10 +702,30 @@ function GraphCanvasInner({
 
       const srcCh = project.channels.find((c) => c.id === srcId);
       const tgtCh = project.channels.find((c) => c.id === tgtId);
-      const isNode = (id: string) =>
-        project.packages.some((p) => p.nodes.some((n) => n.id === id));
+      const findNode = (id: string) => {
+        for (const p of project.packages) {
+          const found = p.nodes.find((n) => n.id === id);
+          if (found) return found;
+        }
+        return null;
+      };
+      const srcNode = findNode(srcId);
+      const tgtNode = findNode(tgtId);
+      if (
+        srcNode?.ownership === "handwritten" ||
+        tgtNode?.ownership === "handwritten"
+      ) {
+        const hw = srcNode?.ownership === "handwritten" ? srcNode : tgtNode!;
+        useProjectStore
+          .getState()
+          .appendLog(
+            "warn",
+            `Handwritten node '${hw.name}' structure is owned by source code; edit its source file to add ports.`
+          );
+        return;
+      }
 
-      if (isNode(srcId) && tgtCh) {
+      if (srcNode && tgtCh) {
         if (tgtCh.kind === "topic") {
           connectNodeAndChannel(srcId, tgtCh.id, "pub");
         } else {
@@ -706,7 +739,7 @@ function GraphCanvasInner({
         return;
       }
 
-      if (srcCh && isNode(tgtId)) {
+      if (srcCh && tgtNode) {
         if (srcCh.kind === "topic") {
           connectNodeAndChannel(tgtId, srcCh.id, "sub");
         } else {
@@ -726,6 +759,10 @@ function GraphCanvasInner({
     (event: MouseEvent | TouchEvent, state: FinalConnectionState) => {
       if (!project || state.isValid || !state.fromNode) return;
       if (state.fromNode.type !== "rosNode") return;
+      const fromData = state.fromNode.data as { node?: { ownership?: string; name?: string } };
+      if (fromData?.node?.ownership === "handwritten") {
+        return;
+      }
 
       const clientX =
         "changedTouches" in event ? event.changedTouches[0].clientX : event.clientX;

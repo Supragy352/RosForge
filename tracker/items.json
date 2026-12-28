@@ -581,12 +581,12 @@
       "kind": "feature",
       "milestone": "M4",
       "spec": "F4.1",
-      "status": "todo",
+      "status": "done",
       "priority": "P2",
       "order": 401,
-      "note": "",
+      "note": "SyncManager in src-tauri/src/sync.rs watches <ws>/src/** via notify with 300ms debounce, SHA-256 self-write ignore, and rosforge:project-synced events.",
       "createdAt": 1795290000000,
-      "updatedAt": 1797890032961
+      "updatedAt": 1798479200000
     },
     {
       "id": "F4.2",
@@ -594,12 +594,12 @@
       "kind": "feature",
       "milestone": "M4",
       "spec": "F4.2",
-      "status": "todo",
+      "status": "done",
       "priority": "P2",
       "order": 402,
-      "note": "",
+      "note": "src-tauri/src/parse/python.rs parses Node subclasses, super().__init__, pubs/subs/srvs/clients/actions, QoS profiles, declare_parameter, create_timer, and file imports.",
       "createdAt": 1795290000000,
-      "updatedAt": 1797890032961
+      "updatedAt": 1798479200000
     },
     {
       "id": "F4.3",
@@ -607,12 +607,12 @@
       "kind": "feature",
       "milestone": "M4",
       "spec": "F4.3",
-      "status": "todo",
+      "status": "done",
       "priority": "P2",
       "order": 403,
-      "note": "",
+      "note": "src-tauri/src/parse/cpp.rs parses inline & out-of-line rclcpp::Node classes, using aliases, pubs/subs/srvs/clients, rclcpp_action servers/clients, QoS chains, params, and chrono wall timers.",
       "createdAt": 1795290000000,
-      "updatedAt": 1797890032961
+      "updatedAt": 1798479200000
     },
     {
       "id": "F4.4",
@@ -620,12 +620,12 @@
       "kind": "feature",
       "milestone": "M4",
       "spec": "F4.4",
-      "status": "backlog",
+      "status": "done",
       "priority": "P2",
       "order": 404,
-      "note": "",
+      "note": "Variables, f-strings, and concatenations surface as '?' ports with non-blocking Warning diagnostics and exact file:line codeLocation in parse/ and validate.rs.",
       "createdAt": 1795290000000,
-      "updatedAt": 1795290000000
+      "updatedAt": 1798479200000
     },
     {
       "id": "F4.5",
@@ -633,12 +633,12 @@
       "kind": "feature",
       "milestone": "M4",
       "spec": "F4.5",
-      "status": "backlog",
+      "status": "done",
       "priority": "P2",
       "order": 405,
-      "note": "",
+      "note": "User-region constructs on generated nodes merge as origin:code with </> badges and read-only Inspector controls; handwritten nodes reflect parsed code structure and auto-create channels.",
       "createdAt": 1795290000000,
-      "updatedAt": 1795290000000
+      "updatedAt": 1798479200000
     },
     {
       "id": "F4.6",
@@ -646,12 +646,12 @@
       "kind": "feature",
       "milestone": "M4",
       "spec": "F4.6",
-      "status": "backlog",
+      "status": "done",
       "priority": "P2",
       "order": 406,
-      "note": "",
+      "note": "convert_node_to_handwritten in sync.rs + Inspector UI flips ownership, optionally strips rosforge:user/behavior markers, and keeps package.xml/setup.py/CMakeLists.txt managed.",
       "createdAt": 1795290000000,
-      "updatedAt": 1795290000000
+      "updatedAt": 1798479200000
     },
     {
       "id": "F4.7",
@@ -659,12 +659,12 @@
       "kind": "feature",
       "milestone": "M4",
       "spec": "F4.7",
-      "status": "backlog",
+      "status": "done",
       "priority": "P2",
       "order": 407,
-      "note": "",
+      "note": "add_handwritten_node + list_package_source_candidates in sync.rs & PackageInspector discovers/imports .py/.cpp sources and updates setup.py console_scripts / CMakeLists.txt targets.",
       "createdAt": 1795290000000,
-      "updatedAt": 1795290000000
+      "updatedAt": 1798479200000
     },
     {
       "id": "F4.8",
@@ -672,12 +672,12 @@
       "kind": "feature",
       "milestone": "M4",
       "spec": "F4.8",
-      "status": "backlog",
+      "status": "done",
       "priority": "P2",
       "order": 408,
-      "note": "",
+      "note": "Double-clicking any socket row with codeLocation on RosNodeCard (or clicking L<line> in Inspector) opens external_editor_command at file:line.",
       "createdAt": 1795290000000,
-      "updatedAt": 1795290000000
+      "updatedAt": 1798479200000
     },
     {
       "id": "F4.9",
@@ -685,12 +685,12 @@
       "kind": "feature",
       "milestone": "M4",
       "spec": "F4.9",
-      "status": "backlog",
+      "status": "done",
       "priority": "P2",
       "order": 409,
-      "note": "",
+      "note": "roundtrip_generate_then_parse_preserves_structural_equality in src-tauri/tests/m4_parse_and_sync.rs verifies structural equality across all Python & C++ fixtures.",
       "createdAt": 1795290000000,
-      "updatedAt": 1795290000000
+      "updatedAt": 1798479200000
     },
     {
       "id": "F5.1",
@@ -698,12 +698,12 @@
       "kind": "feature",
       "milestone": "M5",
       "spec": "F5.1",
-      "status": "backlog",
-      "priority": "P3",
+      "status": "todo",
+      "priority": "P2",
       "order": 501,
       "note": "",
       "createdAt": 1795290000000,
-      "updatedAt": 1795290000000
+      "updatedAt": 1798479200000
     },
     {
       "id": "F5.2",
@@ -711,12 +711,12 @@
       "kind": "feature",
       "milestone": "M5",
       "spec": "F5.2",
-      "status": "backlog",
-      "priority": "P3",
+      "status": "todo",
+      "priority": "P2",
       "order": 502,
       "note": "",
       "createdAt": 1795290000000,
-      "updatedAt": 1795290000000
+      "updatedAt": 1798479200000
     },
     {
       "id": "F5.3",

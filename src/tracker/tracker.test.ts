@@ -61,13 +61,13 @@ describe("repo issue dashboard dataset (tracker/items.json)", () => {
     }
   });
 
-  it("marks all M0, M1, M2, and M3 spec features as done and queues next milestone work", () => {
-    const completedMilestones = new Set(["M0", "M1", "M2", "M3"]);
-    const m0ToM3SpecItems = trackerData.items.filter(
+  it("marks all M0, M1, M2, M3, and M4 spec features as done and queues next milestone work", () => {
+    const completedMilestones = new Set(["M0", "M1", "M2", "M3", "M4"]);
+    const completedSpecItems = trackerData.items.filter(
       (i) => i.kind === "feature" && i.spec && completedMilestones.has(i.milestone)
     );
-    expect(m0ToM3SpecItems).toHaveLength(44);
-    for (const item of m0ToM3SpecItems) {
+    expect(completedSpecItems).toHaveLength(53);
+    for (const item of completedSpecItems) {
       expect(item.status, `${item.spec} should be done`).toBe("done");
     }
 

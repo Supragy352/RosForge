@@ -17,6 +17,10 @@ export const commands = {
 	showInterface: (interfaceType: string, options?: InvokeOptions) => __TAURI_INVOKE<InterfaceDefinition>("show_interface", { interfaceType }, options),
 	previewGenerate: (project: Project, options?: InvokeOptions) => __TAURI_INVOKE<GeneratePreview>("preview_generate", { project }, options),
 	applyGenerate: (project: Project, resolutions: { [key in string]: FileResolution }, options?: InvokeOptions) => __TAURI_INVOKE<ApplyGenerateResult>("apply_generate", { project, resolutions }, options),
+	syncWorkspace: (project: Project, options?: InvokeOptions) => __TAURI_INVOKE<SyncWorkspaceResult>("sync_workspace", { project }, options),
+	convertNodeToHandwritten: (request: ConvertHandwrittenRequest, options?: InvokeOptions) => __TAURI_INVOKE<Project>("convert_node_to_handwritten", { request }, options),
+	addHandwrittenNode: (request: AddHandwrittenNodeRequest, options?: InvokeOptions) => __TAURI_INVOKE<Project>("add_handwritten_node", { request }, options),
+	listPackageSourceCandidates: (project: Project, packageId: string, options?: InvokeOptions) => __TAURI_INVOKE<PackageSourceCandidates>("list_package_source_candidates", { project, packageId }, options),
 	openDevtools: (toggle: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("open_devtools", { toggle }, options),
 	startBuild: (request: BuildRequest, options?: InvokeOptions) => __TAURI_INVOKE<BuildStartResponse>("start_build", { request }, options),
 	cancelBuild: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_build", undefined, options),
@@ -28,6 +32,12 @@ export const commands = {
 };
 
 /* Types */
+export type AddHandwrittenNodeRequest = {
+	project: Project,
+	packageId: string,
+	sourcePath: string,
+};
+
 export type ApplyGenerateResult = {
 	project: Project,
 	writtenFiles: string[],
@@ -93,6 +103,13 @@ export type CleanResult = {
 export type CodeLocation = {
 	file: string,
 	line: number,
+};
+
+export type ConvertHandwrittenRequest = {
+	project: Project,
+	packageId: string,
+	nodeId: string,
+	removeRegionMarkers: boolean,
 };
 
 export type CustomQos = {
@@ -195,6 +212,11 @@ export type Package = {
 
 export type PackageLang = "python" | "cpp";
 
+export type PackageSourceCandidates = {
+	packageId: string,
+	files: string[],
+};
+
 export type Param = {
 	id: string,
 	name: string,
@@ -242,6 +264,12 @@ export type Project = {
 export type ProjectLaunchTarget = {
 	packageName: string,
 	launchFile: string,
+};
+
+export type ProjectSyncedEvent = {
+	project: Project,
+	changedFiles: string[],
+	summary: string,
 };
 
 export type QosDurability = "volatile" | "transient_local" | "system_default";
@@ -330,6 +358,13 @@ export type Settings = {
 	recentWorkspaces?: string[],
 	/**  WSL distro used when RosForge runs natively on a Windows host (ignored on Linux). */
 	wslDistro?: string | null,
+};
+
+export type SyncWorkspaceResult = {
+	project: Project,
+	syncedFiles: string[],
+	createdChannels: number,
+	updatedNodes: number,
 };
 
 export type ThemeMode = "dark" | "light";

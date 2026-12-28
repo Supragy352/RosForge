@@ -15,6 +15,7 @@ import {
   Package as PackageIcon,
   Play,
   Redo2,
+  RefreshCw,
   Save,
   Search,
   Settings as SettingsIcon,
@@ -57,6 +58,8 @@ export default function App() {
   const setPositions = useProjectStore((s) => s.setPositions);
   const setWorkspaceModalOpen = useProjectStore((s) => s.setWorkspaceModalOpen);
   const openGeneratePreview = useProjectStore((s) => s.openGeneratePreview);
+  const syncWorkspaceNow = useProjectStore((s) => s.syncWorkspaceNow);
+  const syncing = useProjectStore((s) => s.syncing);
   const addPackage = useProjectStore((s) => s.addPackage);
   const addNode = useProjectStore((s) => s.addNode);
   const addChannel = useProjectStore((s) => s.addChannel);
@@ -445,7 +448,7 @@ export default function App() {
 
           <div className="mx-0.5 h-3.5 w-px bg-black/35" />
 
-          {/* Pipeline Actions: Generate | Build | Run */}
+          {/* Pipeline Actions: Generate | Sync | Build | Run */}
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -462,6 +465,17 @@ export default function App() {
             >
               <FileCode2 className="h-3 w-3" />
               <span>Generate</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!project || syncing}
+              onClick={() => void syncWorkspaceNow()}
+              title="Re-parse workspace source files into graph (Code → Graph sync)"
+              className="bl-btn"
+            >
+              <RefreshCw className={`h-3 w-3 text-[#70b2ff] ${syncing ? "animate-spin" : ""}`} />
+              <span>Sync</span>
             </button>
 
             {/* Build Split Control */}

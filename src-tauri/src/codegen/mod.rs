@@ -186,6 +186,16 @@ pub fn apply_generate(
     project: &Project,
     resolutions: &BTreeMap<String, FileResolution>,
 ) -> Result<ApplyGenerateResult, String> {
+    apply_generate_with_sync(project, resolutions, None)
+}
+
+/// Applies code generation atomically and optionally records self-write digests in `SyncManager`
+/// so the live file watcher ignores RosForge's own writes (F4.1).
+pub fn apply_generate_with_sync(
+    project: &Project,
+    resolutions: &BTreeMap<String, FileResolution>,
+    sync_mgr: Option<&crate::sync::SyncManager>,
+) -> Result<ApplyGenerateResult, String> {
     if project.workspace_path.trim().is_empty() {
         return Err("Project has no workspace path set.".to_string());
     }
@@ -261,6 +271,9 @@ pub fn apply_generate(
         if let Some(parent) = full_path.parent() {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("Failed to create directory {}: {e}", parent.display()))?;
+        }
+        if let Some(mgr) = sync_mgr {
+            mgr.record_self_write(&full_path, content.as_bytes());
         }
         fs::write(&full_path, content.as_bytes())
             .map_err(|e| format!("Failed to write {}: {e}", full_path.display()))?;

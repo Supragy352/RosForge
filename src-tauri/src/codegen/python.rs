@@ -135,25 +135,32 @@ pub fn generate_python_package(
     });
 
     // 2. setup.py
+    let pkg_mod_prefix = format!("{}/", pkg.name);
     let mut console_scripts: Vec<String> = pkg
         .nodes
         .iter()
         .map(|n| {
-            let module = n
+            let dotted_module = n
                 .source_file
                 .as_deref()
                 .and_then(|sf| {
-                    sf.rsplit('/')
-                        .next()
-                        .and_then(|f| f.strip_suffix(".py"))
+                    let norm = sf.replace('\\', "/");
+                    let rel = norm
+                        .strip_prefix(&format!("src/{}/{pkg_mod_prefix}", pkg.name))
+                        .or_else(|| norm.strip_prefix(&pkg_mod_prefix))
+                        .unwrap_or(&norm);
+                    let without_ext = rel.strip_suffix(".py")?;
+                    let dotted = without_ext.trim_matches('/').replace('/', ".");
+                    if dotted.is_empty() {
+                        None
+                    } else {
+                        Some(format!("{}.{}", escape_py_single(&pkg.name), escape_py_single(&dotted)))
+                    }
                 })
-                .unwrap_or(&n.name);
-            format!(
-                "{} = {}.{}:main",
-                escape_py_single(&n.executable),
-                escape_py_single(&pkg.name),
-                escape_py_single(module)
-            )
+                .unwrap_or_else(|| {
+                    format!("{}.{}", escape_py_single(&pkg.name), escape_py_single(&n.name))
+                });
+            format!("{} = {}:main", escape_py_single(&n.executable), dotted_module)
         })
         .collect();
     console_scripts.sort();

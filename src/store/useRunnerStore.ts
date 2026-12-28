@@ -5,8 +5,10 @@ import {
   type BuildFinishedEvent,
   type BuildMode,
   type BuildOutputEvent,
+  type CodeLocation,
   type Diagnostic,
   type Package,
+  type ProjectSyncedEvent,
   type RosNode,
   type RunExitedEvent,
   type RunOutputEvent,
@@ -71,6 +73,7 @@ interface RunnerStoreState {
   setActiveRunId: (runId: string | null) => void;
 
   openInEditor: (file: string, line?: number | null) => Promise<void>;
+  openCodeLocation: (loc: CodeLocation) => Promise<void>;
   openNodeSource: (pkg: Package, node: RosNode) => Promise<void>;
 }
 
@@ -99,6 +102,18 @@ function formatErr(err: unknown): string {
   return String(err);
 }
 
+export function resolveWorkspaceFilePath(
+  workspacePath: string,
+  file: string
+): string {
+  const ws = workspacePath.replace(/\/+$/, "");
+  const trimmed = file.trim();
+  if (trimmed.startsWith("/") || /^[a-zA-Z]:[\\/]/.test(trimmed)) {
+    return trimmed;
+  }
+  return `${ws}/${trimmed.replace(/^\/+/, "")}`;
+}
+
 export function resolveNodeSourcePath(
   workspacePath: string,
   pkg: Package,
@@ -106,11 +121,18 @@ export function resolveNodeSourcePath(
 ): string {
   const ws = workspacePath.replace(/\/+$/, "");
   if (node.sourceFile && node.sourceFile.trim()) {
-    const sf = node.sourceFile.trim();
-    if (sf.startsWith("/") || /^[a-zA-Z]:[\\/]/.test(sf)) {
-      return sf;
+    const rawSf = node.sourceFile.trim();
+    if (rawSf.startsWith("/") || /^[a-zA-Z]:[\\/]/.test(rawSf)) {
+      return rawSf;
     }
-    return `${ws}/${sf.replace(/^\/+/, "")}`;
+    const clean = rawSf.replace(/\\/g, "/").replace(/^\/+/, "");
+    if (
+      clean.startsWith(`src/${pkg.name}/`) ||
+      (pkg.lang === "python" && clean.startsWith("src/"))
+    ) {
+      return `${ws}/${clean}`;
+    }
+    return `${ws}/src/${pkg.name}/${clean}`;
   }
   if (pkg.lang === "python") {
     return `${ws}/src/${pkg.name}/${pkg.name}/${node.name}.py`;
@@ -235,6 +257,11 @@ export const useRunnerStore = create<RunnerStoreState>((set, get) => ({
               };
             }),
           }));
+        })
+      );
+      unlisteners.push(
+        await listen<ProjectSyncedEvent>("rosforge:project-synced", (event) => {
+          useProjectStore.getState().applyExternalSync(event.payload);
         })
       );
     } catch {
@@ -519,6 +546,14 @@ export const useRunnerStore = create<RunnerStoreState>((set, get) => ({
         .getState()
         .appendLog("error", `Open in editor failed: ${formatErr(err)}`);
     }
+  },
+
+  openCodeLocation: async (loc) => {
+    const project = useProjectStore.getState().project;
+    const fullPath = project
+      ? resolveWorkspaceFilePath(project.workspacePath, loc.file)
+      : loc.file;
+    await get().openInEditor(fullPath, loc.line);
   },
 
   openNodeSource: async (pkg, node) => {
