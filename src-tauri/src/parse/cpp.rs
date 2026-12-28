@@ -186,8 +186,9 @@ pub fn parse_cpp_source(source: &str, file: &str) -> ParsedSourceFile {
         parsed_nodes.push(parsed_node);
     }
 
-    // 3. Out-of-line method definitions (`ClassName::ClassName() : Node("...") { ... }`)
-    if !parsed_nodes.is_empty() {
+    // 3. Out-of-line method definitions (`ClassName::ClassName() : Node("...") { ... }`),
+    // including standalone `.cpp` files whose `class ClassName : public rclcpp::Node` lives in a `.hpp` header!
+    {
         let fn_query = Query::new(&lang, "(function_definition) @fn_def")
             .expect("valid cpp function_definition query");
         let mut fn_cursor = QueryCursor::new();
@@ -196,6 +197,10 @@ pub fn parse_cpp_source(source: &str, file: &str) -> ParsedSourceFile {
             for cap in fm.captures {
                 let fn_node = cap.node;
                 let start_b = fn_node.start_byte();
+                let fn_line = (fn_node.start_position().row + 1) as u32;
+                if region_map.is_in_orphaned(fn_line) {
+                    continue;
+                }
                 // Skip inline methods already scanned inside `class_specifier`
                 if class_ranges
                     .iter()
@@ -207,14 +212,41 @@ pub fn parse_cpp_source(source: &str, file: &str) -> ParsedSourceFile {
                     continue;
                 };
                 let decl_text = node_text(decl, src_bytes);
-                let Some((idx, (_, _, _, aliases))) = class_ranges
+
+                let target_idx = if let Some((idx, _)) = class_ranges
                     .iter()
                     .enumerate()
                     .find(|(_, (cn, _, _, _))| decl_text.contains(&format!("{cn}::")))
-                else {
-                    continue;
+                {
+                    Some(idx)
+                } else if let Some(cn) = detect_standalone_node_ctor_class(&init_query, fn_node, decl_text, src_bytes) {
+                    let new_idx = parsed_nodes.len();
+                    parsed_nodes.push(ParsedNode {
+                        class_name: cn.clone(),
+                        node_name: None,
+                        namespace: None,
+                        ports: Vec::new(),
+                        params: Vec::new(),
+                        timers: Vec::new(),
+                        line: fn_line,
+                    });
+                    class_ranges.push((
+                        cn,
+                        0,
+                        0,
+                        CppAliasMap {
+                            aliases: file_aliases.aliases.clone(),
+                        },
+                    ));
+                    Some(new_idx)
+                } else {
+                    None
                 };
 
+                let Some(idx) = target_idx else {
+                    continue;
+                };
+                let aliases = &class_ranges[idx].3;
                 let target_node = &mut parsed_nodes[idx];
                 extract_node_base_initializers(
                     &init_query,
@@ -324,6 +356,40 @@ fn cpp_bases_derive_from_ros_node(bases: Node<'_>, src: &[u8]) -> bool {
         || text
             .split([',', ':', ' ', '\n', '\t'])
             .any(|tok| tok.trim() == "Node")
+}
+
+fn detect_standalone_node_ctor_class(
+    init_query: &Query,
+    fn_node: Node<'_>,
+    decl_text: &str,
+    src: &[u8],
+) -> Option<String> {
+    let mut cursor = QueryCursor::new();
+    let mut matches = cursor.matches(init_query, fn_node, src);
+    let mut calls_ros_node_base = false;
+    while let Some(m) = matches.next() {
+        for cap in m.captures {
+            let mut c = cap.node.walk();
+            let children: Vec<_> = cap.node.named_children(&mut c).collect();
+            if let Some(first) = children.first() {
+                let t = node_text(*first, src).trim();
+                if t == "Node" || t.ends_with("::Node") {
+                    calls_ros_node_base = true;
+                }
+            }
+        }
+    }
+    if !calls_ros_node_base {
+        return None;
+    }
+    let before_paren = decl_text.split('(').next()?.trim();
+    let (scope_part, method_part) = before_paren.rsplit_once("::")?;
+    let class_ident = scope_part.rsplit("::").next().unwrap_or(scope_part).trim();
+    if !class_ident.is_empty() && class_ident == method_part.trim() {
+        Some(class_ident.to_string())
+    } else {
+        None
+    }
 }
 
 fn extract_node_base_initializers(

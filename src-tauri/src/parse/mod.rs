@@ -1,5 +1,9 @@
+pub mod cmake;
 pub mod cpp;
+pub mod launch_py;
+pub mod package_xml;
 pub mod python;
+pub mod setup_py;
 
 use crate::codegen::regions::CommentStyle;
 use crate::model::{

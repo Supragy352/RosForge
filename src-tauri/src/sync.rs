@@ -66,6 +66,16 @@ pub struct PackageSourceCandidates {
     pub files: Vec<String>,
 }
 
+/// Returns the workspace-relative root directory for `pkg` (e.g. `src/py_pubsub` or `kutra_description`).
+pub fn package_workspace_rel_dir(project: &Project, pkg: &Package) -> String {
+    project
+        .imported_packages
+        .get(&pkg.id)
+        .map(|m| m.rel_dir.trim_matches('/').to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("src/{}", pkg.name))
+}
+
 /// Returns the package-relative source path for `node` (e.g. `py_pubsub/talker.py` or `src/listener.cpp`).
 pub fn node_package_rel_source(pkg: &Package, node: &RosNode) -> String {
     if let Some(ref sf) = node.source_file {
@@ -88,6 +98,18 @@ pub fn node_package_rel_source(pkg: &Package, node: &RosNode) -> String {
 /// Returns the workspace-relative source path for `node` (e.g. `src/py_pubsub/py_pubsub/talker.py`).
 pub fn node_workspace_rel_source(pkg: &Package, node: &RosNode) -> String {
     format!("src/{}/{}", pkg.name, node_package_rel_source(pkg, node))
+}
+
+pub fn node_workspace_rel_source_in_project(
+    project: &Project,
+    pkg: &Package,
+    node: &RosNode,
+) -> String {
+    format!(
+        "{}/{}",
+        package_workspace_rel_dir(project, pkg),
+        node_package_rel_source(pkg, node)
+    )
 }
 
 fn to_pascal_case(input: &str) -> String {
@@ -495,8 +517,18 @@ pub fn sync_single_file(
     let norm_rel = ws_rel_path.replace('\\', "/");
     let mut targets: Vec<(usize, usize, PackageLang)> = Vec::new();
     for (p_idx, pkg) in project.packages.iter().enumerate() {
+        let pkg_dir = package_workspace_rel_dir(project, pkg);
         for (n_idx, node) in pkg.nodes.iter().enumerate() {
-            if node_workspace_rel_source(pkg, node) == norm_rel {
+            // Skip virtual launch-only external system nodes (`source_file` pointing to `.launch.py`)
+            if node
+                .source_file
+                .as_deref()
+                .is_some_and(|sf| sf.ends_with(".launch.py") || sf.starts_with("launch/"))
+            {
+                continue;
+            }
+            let expected = format!("{pkg_dir}/{}", node_package_rel_source(pkg, node));
+            if expected == norm_rel {
                 targets.push((p_idx, n_idx, pkg.lang));
             }
         }
@@ -570,7 +602,14 @@ pub fn sync_project_from_disk(project: &Project) -> Result<SyncWorkspaceResult, 
     let mut candidate_files: Vec<String> = Vec::new();
     for pkg in &updated.packages {
         for node in &pkg.nodes {
-            let rel = node_workspace_rel_source(pkg, node);
+            if node
+                .source_file
+                .as_deref()
+                .is_some_and(|sf| sf.ends_with(".launch.py") || sf.starts_with("launch/"))
+            {
+                continue;
+            }
+            let rel = node_workspace_rel_source_in_project(&updated, pkg, node);
             if !candidate_files.contains(&rel) {
                 candidate_files.push(rel);
             }
@@ -792,7 +831,7 @@ pub fn list_package_source_candidates(
         .find(|p| p.id == package_id)
         .ok_or_else(|| format!("Package '{package_id}' not found"))?;
     let ws_root = expand_tilde(&project.workspace_path);
-    let pkg_root = ws_root.join("src").join(&pkg.name);
+    let pkg_root = ws_root.join(package_workspace_rel_dir(project, pkg));
     if !pkg_root.is_dir() {
         return Ok(PackageSourceCandidates {
             package_id: package_id.to_string(),
@@ -1176,14 +1215,14 @@ impl SyncManager {
     where
         F: Fn(Vec<PathBuf>) + Send + Sync + 'static,
     {
-        let src_dir = workspace_path.join("src");
-        fs::create_dir_all(&src_dir)
-            .map_err(|e| format!("Failed to create {}: {e}", src_dir.display()))?;
-        let canon_src = Self::normalize_key(&src_dir);
+        fs::create_dir_all(workspace_path)
+            .map_err(|e| format!("Failed to create {}: {e}", workspace_path.display()))?;
+        let _ = fs::create_dir_all(workspace_path.join("src"));
+        let canon_ws = Self::normalize_key(workspace_path);
 
         if let Ok(guard) = self.inner.lock() {
             if let Some(ref active) = guard.active_watcher {
-                if active.watched_dir == canon_src {
+                if active.watched_dir == canon_ws {
                     return Ok(());
                 }
             }
@@ -1215,8 +1254,8 @@ impl SyncManager {
         .map_err(|e| format!("Failed to create file watcher: {e}"))?;
 
         watcher
-            .watch(&src_dir, RecursiveMode::Recursive)
-            .map_err(|e| format!("Failed to watch {}: {e}", src_dir.display()))?;
+            .watch(workspace_path, RecursiveMode::Recursive)
+            .map_err(|e| format!("Failed to watch {}: {e}", workspace_path.display()))?;
 
         let callback = Arc::new(on_batch);
         thread::Builder::new()
@@ -1263,7 +1302,7 @@ impl SyncManager {
 
         if let Ok(mut guard) = self.inner.lock() {
             guard.active_watcher = Some(ActiveWatcherHandle {
-                watched_dir: canon_src,
+                watched_dir: canon_ws,
                 _watcher: watcher,
                 shutdown_tx: tx,
             });
@@ -1345,7 +1384,7 @@ fn is_watchable_source_path(path: &Path) -> bool {
     if path.components().any(|c| {
         matches!(
             c.as_os_str().to_str(),
-            Some("__pycache__" | ".git" | "build" | "install" | "log")
+            Some("__pycache__" | ".git" | "build" | "install" | "log" | "node_modules" | "target" | "dist")
         )
     }) {
         return false;

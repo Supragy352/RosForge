@@ -216,6 +216,8 @@ interface ProjectStoreState {
   syncing: boolean;
   applyExternalSync: (event: ProjectSyncedEvent) => void;
   syncWorkspaceNow: () => Promise<boolean>;
+  /** M5: import existing ROS 2 packages found on disk under the workspace (or `scanFolder`). */
+  importPackages: (scanFolder?: string) => Promise<boolean>;
   convertNodeToHandwritten: (
     pkgId: string,
     nodeId: string,
@@ -1293,6 +1295,30 @@ export const useProjectStore = create<ProjectStoreState>()(
           } catch (err) {
             set({ syncing: false });
             get().appendLog("error", `Workspace sync failed: ${formatErr(err)}`);
+            return false;
+          }
+        },
+
+        importPackages: async (scanFolder) => {
+          const { project } = get();
+          if (!project) return false;
+          set({ syncing: true });
+          try {
+            const { project: imported, report } = await commands.importPackages(project, scanFolder ?? null);
+            set({ project: imported, dirty: false, syncing: false, lastSavedAt: Date.now() });
+            get().appendLog(
+              "info",
+              report.discoveredPackages.length > 0
+                ? `Imported ${report.discoveredPackages.length} package(s), ${report.discoveredNodes.length} node(s), ${report.discoveredChannels.length} channel(s), ${report.discoveredLaunchFiles.length} launch file(s) from ${report.scannedPath}.`
+                : `No new ROS 2 packages found under ${report.scannedPath}.`
+            );
+            for (const w of report.warnings) get().appendLog("warn", w);
+            for (const s of report.skipped) get().appendLog("warn", `Skipped: ${s}`);
+            await get().runValidation();
+            return report.discoveredPackages.length > 0;
+          } catch (err) {
+            set({ syncing: false });
+            get().appendLog("error", `Package import failed: ${formatErr(err)}`);
             return false;
           }
         },

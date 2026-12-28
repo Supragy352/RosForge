@@ -438,6 +438,7 @@ pub fn build_talker_listener_example(
             viewport: Viewport::default(),
         },
         generated_file_hashes: BTreeMap::new(),
+        imported_packages: BTreeMap::new(),
     }
 }
 

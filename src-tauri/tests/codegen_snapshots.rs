@@ -45,6 +45,7 @@ fn base_project(name: &str, packages: Vec<Package>, channels: Vec<RosChannel>) -
         channels,
         canvas: CanvasState::default(),
         generated_file_hashes: BTreeMap::new(),
+        imported_packages: BTreeMap::new(),
     }
 }
 

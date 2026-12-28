@@ -1,6 +1,7 @@
 pub mod catalog;
 pub mod codegen;
 pub mod commands;
+pub mod import;
 pub mod model;
 pub mod parse;
 pub mod project;
@@ -68,6 +69,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::preview_generate,
             commands::apply_generate,
             commands::sync_workspace,
+            commands::import_packages,
             commands::convert_node_to_handwritten,
             commands::add_handwritten_node,
             commands::list_package_source_candidates,

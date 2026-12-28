@@ -11,6 +11,19 @@ pub fn new_id() -> String {
     Uuid::now_v7().to_string()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportedPackageMeta {
+    /// Workspace-relative package root directory (e.g. `"kutra_description"` or `"src/demo_nodes_py"`).
+    pub rel_dir: String,
+    /// Unparsed launch items per launch file name (`F5.2`), surfaced as read-only in the Launch tab.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub unparsed_launch_items: BTreeMap<String, Vec<String>>,
+    /// External ROS 2 package names for launch-referenced system nodes (`node_id -> external_pkg`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub external_node_packages: BTreeMap<String, String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
@@ -24,6 +37,9 @@ pub struct Project {
     /// Per-file hashes of non-region generated content for hand-edit detection (F1.28).
     #[serde(default)]
     pub generated_file_hashes: BTreeMap<String, String>,
+    /// Metadata for existing packages imported from disk (M5 `F5.1`–`F5.4`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub imported_packages: BTreeMap<String, ImportedPackageMeta>,
 }
 
 impl Project {
@@ -37,6 +53,7 @@ impl Project {
             channels: Vec::new(),
             canvas: CanvasState::default(),
             generated_file_hashes: BTreeMap::new(),
+            imported_packages: BTreeMap::new(),
         }
     }
 }

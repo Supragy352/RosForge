@@ -310,6 +310,23 @@ pub fn sync_workspace(
     Ok(res)
 }
 
+/// M5 (F5.1–F5.4): import existing ROS 2 packages found under `scan_folder` (default: workspace root).
+#[tauri::command]
+#[specta::specta]
+pub fn import_packages(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project: Project,
+    scan_folder: Option<String>,
+) -> Result<crate::import::ImportPackagesResult, String> {
+    let res = crate::import::import_packages_from_folder(&project, scan_folder.as_deref(), true)?;
+    ensure_workspace_watcher(&app, &state, &res.project.workspace_path);
+    if let Ok(mut active) = state.active_project.lock() {
+        *active = Some(res.project.clone());
+    }
+    Ok(res)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn convert_node_to_handwritten(

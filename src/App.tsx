@@ -8,6 +8,7 @@ import {
   FileCode2,
   FolderOpen,
   Hammer,
+  Import,
   LayoutGrid,
   Loader2,
   Moon,
@@ -59,6 +60,7 @@ export default function App() {
   const setWorkspaceModalOpen = useProjectStore((s) => s.setWorkspaceModalOpen);
   const openGeneratePreview = useProjectStore((s) => s.openGeneratePreview);
   const syncWorkspaceNow = useProjectStore((s) => s.syncWorkspaceNow);
+  const importPackages = useProjectStore((s) => s.importPackages);
   const syncing = useProjectStore((s) => s.syncing);
   const addPackage = useProjectStore((s) => s.addPackage);
   const addNode = useProjectStore((s) => s.addNode);
@@ -244,6 +246,13 @@ export default function App() {
       setLayingOut(false);
     }
   }, [project, setPositions, appendLog]);
+
+  // F5.4: import, then auto-layout the freshly discovered graph.
+  const handleImport = useCallback(async () => {
+    if (!(await importPackages())) return;
+    const latest = useProjectStore.getState().project;
+    if (latest) setPositions(await computeAutoLayout(latest));
+  }, [importPackages, setPositions]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -476,6 +485,17 @@ export default function App() {
             >
               <RefreshCw className={`h-3 w-3 text-[#70b2ff] ${syncing ? "animate-spin" : ""}`} />
               <span>Sync</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!project || syncing}
+              onClick={() => void handleImport()}
+              title="Import existing ROS 2 packages (package.xml, setup.py, CMakeLists.txt, launch files) found in the workspace"
+              className="bl-btn"
+            >
+              <Import className="h-3 w-3" />
+              <span>Import</span>
             </button>
 
             {/* Build Split Control */}

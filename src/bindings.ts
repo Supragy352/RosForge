@@ -18,6 +18,8 @@ export const commands = {
 	previewGenerate: (project: Project, options?: InvokeOptions) => __TAURI_INVOKE<GeneratePreview>("preview_generate", { project }, options),
 	applyGenerate: (project: Project, resolutions: { [key in string]: FileResolution }, options?: InvokeOptions) => __TAURI_INVOKE<ApplyGenerateResult>("apply_generate", { project, resolutions }, options),
 	syncWorkspace: (project: Project, options?: InvokeOptions) => __TAURI_INVOKE<SyncWorkspaceResult>("sync_workspace", { project }, options),
+	/**  M5 (F5.1–F5.4): import existing ROS 2 packages found under `scan_folder` (default: workspace root). */
+	importPackages: (project: Project, scanFolder: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ImportPackagesResult>("import_packages", { project, scanFolder }, options),
 	convertNodeToHandwritten: (request: ConvertHandwrittenRequest, options?: InvokeOptions) => __TAURI_INVOKE<Project>("convert_node_to_handwritten", { request }, options),
 	addHandwrittenNode: (request: AddHandwrittenNodeRequest, options?: InvokeOptions) => __TAURI_INVOKE<Project>("add_handwritten_node", { request }, options),
 	listPackageSourceCandidates: (project: Project, packageId: string, options?: InvokeOptions) => __TAURI_INVOKE<PackageSourceCandidates>("list_package_source_candidates", { project, packageId }, options),
@@ -150,6 +152,30 @@ export type GeneratedFilePreview = {
 	nonRegionHash: string,
 };
 
+export type ImportPackagesResult = {
+	project: Project,
+	report: ImportReport,
+};
+
+export type ImportReport = {
+	scannedPath: string,
+	discoveredPackages: string[],
+	discoveredNodes: string[],
+	discoveredChannels: string[],
+	discoveredLaunchFiles: string[],
+	warnings: string[],
+	skipped: string[],
+};
+
+export type ImportedPackageMeta = {
+	/**  Workspace-relative package root directory (e.g. `"kutra_description"` or `"src/demo_nodes_py"`). */
+	relDir: string,
+	/**  Unparsed launch items per launch file name (`F5.2`), surfaced as read-only in the Launch tab. */
+	unparsedLaunchItems?: { [key in string]: string[] },
+	/**  External ROS 2 package names for launch-referenced system nodes (`node_id -> external_pkg`). */
+	externalNodePackages?: { [key in string]: string },
+};
+
 export type InterfaceCatalog = {
 	rosDistro: string,
 	source: CatalogSource,
@@ -259,6 +285,8 @@ export type Project = {
 	canvas: CanvasState,
 	/**  Per-file hashes of non-region generated content for hand-edit detection (F1.28). */
 	generatedFileHashes?: { [key in string]: string },
+	/**  Metadata for existing packages imported from disk (M5 `F5.1`–`F5.4`). */
+	importedPackages?: { [key in string]: ImportedPackageMeta },
 };
 
 export type ProjectLaunchTarget = {

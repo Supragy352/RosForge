@@ -482,7 +482,8 @@ export const useRunnerStore = create<RunnerStoreState>((set, get) => ({
         label: `${pkg.name}/${node.name}`,
         target: {
           kind: "single_node",
-          packageName: pkg.name,
+          // Launch-only external nodes (e.g. rviz2 from an imported launch file) run from their own package.
+          packageName: project.importedPackages?.[pkg.id]?.externalNodePackages?.[node.id] ?? pkg.name,
           executable: node.executable || node.name,
           nodeId: node.id,
           nodeName: node.name,

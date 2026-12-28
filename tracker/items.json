@@ -698,12 +698,12 @@
       "kind": "feature",
       "milestone": "M5",
       "spec": "F5.1",
-      "status": "todo",
+      "status": "done",
       "priority": "P2",
       "order": 501,
-      "note": "",
+      "note": "import.rs + parse/{package_xml,setup_py,cmake}.rs: recursive package.xml scan (COLCON_IGNORE honored, root-level or src/), console_scripts / add_executable / components -> handwritten nodes. Verified on sar_ameya_quadrped (kutra_description) and tests/m5_import.rs incl. live colcon build.",
       "createdAt": 1795290000000,
-      "updatedAt": 1798479200000
+      "updatedAt": 1798483377029
     },
     {
       "id": "F5.2",
@@ -711,12 +711,12 @@
       "kind": "feature",
       "milestone": "M5",
       "spec": "F5.2",
-      "status": "todo",
+      "status": "done",
       "priority": "P2",
       "order": 502,
-      "note": "",
+      "note": "parse/launch_py.rs: Node(...) package/executable/name/namespace/params/remaps; Include/Declare/conditions/XML/YAML reported as warnings. Launch-only external nodes (robot_state_publisher, jsp_gui, rviz2, ...) get well-known ports; Run single-node uses their real package.",
       "createdAt": 1795290000000,
-      "updatedAt": 1798479200000
+      "updatedAt": 1798483377062
     },
     {
       "id": "F5.3",
@@ -724,12 +724,12 @@
       "kind": "feature",
       "milestone": "M5",
       "spec": "F5.3",
-      "status": "backlog",
+      "status": "done",
       "priority": "P3",
       "order": 503,
-      "note": "",
+      "note": "apply_launch_remaps_to_node rewires ports to remapped channels and prunes orphaned pre-remap channels (m5_import fixture: chatter -> /talk joins Python talker with C++ listener).",
       "createdAt": 1795290000000,
-      "updatedAt": 1795290000000
+      "updatedAt": 1798483377092
     },
     {
       "id": "F5.4",
@@ -737,12 +737,12 @@
       "kind": "feature",
       "milestone": "M5",
       "spec": "F5.4",
-      "status": "backlog",
+      "status": "done",
       "priority": "P3",
       "order": 504,
-      "note": "",
+      "note": "Top-bar Import button -> import_packages command -> ELK auto-layout; ImportReport (packages/nodes/channels/launch files/warnings/skipped) logged to Output. Generate never writes into imported packages.",
       "createdAt": 1795290000000,
-      "updatedAt": 1795290000000
+      "updatedAt": 1798483377124
     },
     {
       "id": "F6.1",

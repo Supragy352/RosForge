@@ -25,6 +25,7 @@ const ipcMocks = vi.hoisted(() => ({
   previewGenerate: vi.fn(),
   applyGenerate: vi.fn(),
   syncWorkspace: vi.fn(),
+  importPackages: vi.fn(),
   convertNodeToHandwritten: vi.fn(),
   addHandwrittenNode: vi.fn(),
 }));
@@ -486,5 +487,32 @@ describe("useProjectStore (M1–M3 graph mutations, undo/redo & IPC flows)", () 
       updatedNodes: 1,
     });
     expect(await useProjectStore.getState().syncWorkspaceNow()).toBe(true);
+  });
+
+  it("imports existing packages, logs the report, and surfaces warnings/skips (M5)", async () => {
+    const imported = { ...blankProject(), packages: [] };
+    ipcMocks.importPackages.mockResolvedValueOnce({
+      project: imported,
+      report: {
+        scannedPath: "/tmp/test_ws",
+        discoveredPackages: ["kutra_description"],
+        discoveredNodes: ["rviz2::rviz2"],
+        discoveredChannels: ["/tf (tf2_msgs/msg/TFMessage)"],
+        discoveredLaunchFiles: ["kutra_description/launch/display.launch.py"],
+        warnings: ["legacy.launch.xml not parsed"],
+        skipped: ["Package 'x' already exists in project"],
+      },
+    });
+    expect(await useProjectStore.getState().importPackages()).toBe(true);
+    expect(ipcMocks.importPackages).toHaveBeenCalledWith(expect.objectContaining({ name: "test_ws" }), null);
+    const log = useProjectStore.getState().outputLog.map((l) => `${l.level}:${l.text}`);
+    expect(log.some((l) => l.startsWith("info:Imported 1 package(s), 1 node(s), 1 channel(s), 1 launch file(s)"))).toBe(true);
+    expect(log).toContain("warn:legacy.launch.xml not parsed");
+    expect(log).toContain("warn:Skipped: Package 'x' already exists in project");
+
+    ipcMocks.importPackages.mockRejectedValueOnce("Scan directory does not exist");
+    expect(await useProjectStore.getState().importPackages("nope")).toBe(false);
+    expect(useProjectStore.getState().syncing).toBe(false);
+    expect(useProjectStore.getState().outputLog.at(-1)?.level).toBe("error");
   });
 });

@@ -80,6 +80,26 @@ fn generate_all_units(project: &Project) -> Vec<GeneratedUnit> {
 
     let mut units = Vec::new();
     for pkg in sorted_pkgs {
+        if let Some(imported_meta) = project.imported_packages.get(&pkg.id) {
+            // Imported existing packages (F5.1) manage their own package.xml / CMakeLists.txt / setup.py / launch files.
+            // Only emit generated node source files if the user explicitly added a Generated node inside the imported package.
+            let mut pkg_units = match pkg.lang {
+                PackageLang::Python => generate_python_package(pkg, &channels),
+                PackageLang::Cpp => generate_cpp_package(pkg, &channels),
+            };
+            let default_prefix = format!("src/{}/", pkg.name);
+            let actual_prefix = format!("{}/", imported_meta.rel_dir.trim_matches('/'));
+            pkg_units.retain(|u| u.node_id.is_some());
+            for u in &mut pkg_units {
+                if let Some(rest) = u.rel_path.strip_prefix(&default_prefix) {
+                    u.rel_path = format!("{actual_prefix}{rest}");
+                }
+            }
+            pkg_units.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
+            units.extend(pkg_units);
+            continue;
+        }
+
         let mut pkg_units = match pkg.lang {
             PackageLang::Python => generate_python_package(pkg, &channels),
             PackageLang::Cpp => generate_cpp_package(pkg, &channels),
@@ -220,10 +240,15 @@ pub fn apply_generate_with_sync(
     let mut converted_node_ids = Vec::new();
 
     for file in &preview.files {
-        if !file.rel_path.starts_with("src/") || file.rel_path.contains("..") {
+        let is_under_imported = updated_project.imported_packages.values().any(|m| {
+            file.rel_path.starts_with(&format!("{}/", m.rel_dir.trim_matches('/')))
+        });
+        if (!file.rel_path.starts_with("src/") && !is_under_imported) || file.rel_path.contains("..") {
             return Err(format!("Unsafe target path rejected: '{}'", file.rel_path));
         }
+    }
 
+    for file in &preview.files {
         let resolution = resolutions.get(&file.rel_path).copied().unwrap_or_else(|| {
             if file.status == FileChangeStatus::ModifiedOutsideRegions {
                 FileResolution::Skip
@@ -482,6 +507,7 @@ mod tests {
             ],
             canvas: CanvasState::default(),
             generated_file_hashes: BTreeMap::new(),
+            imported_packages: BTreeMap::new(),
         }
     }
 

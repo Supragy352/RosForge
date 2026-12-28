@@ -500,6 +500,7 @@ fn build_roundtrip_fixtures() -> Vec<Project> {
             }],
             canvas: CanvasState::default(),
             generated_file_hashes: BTreeMap::new(),
+            imported_packages: BTreeMap::new(),
         });
 
         let act_pkg = Package {
@@ -572,6 +573,7 @@ fn build_roundtrip_fixtures() -> Vec<Project> {
             }],
             canvas: CanvasState::default(),
             generated_file_hashes: BTreeMap::new(),
+            imported_packages: BTreeMap::new(),
         });
     }
 
@@ -777,6 +779,7 @@ fn build_roundtrip_fixtures() -> Vec<Project> {
         }],
         canvas: CanvasState::default(),
         generated_file_hashes: BTreeMap::new(),
+        imported_packages: BTreeMap::new(),
     });
 
     fixtures

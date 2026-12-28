@@ -432,4 +432,20 @@ describe("useRunnerStore (M2 build, run, streaming events & buildBeforeRun polic
       })
     ).toBe("E:\\Dev\\ws\\custom.py");
   });
+
+  it("runs launch-only external nodes of imported packages from their own ROS package (M5)", async () => {
+    useAppStore.setState({ settings: { ...DEFAULT_SETTINGS, buildBeforeRun: false } });
+    const { project, pkg, node } = makeSampleProject();
+    useProjectStore.setState({
+      project: {
+        ...project,
+        importedPackages: {
+          [pkg.id]: { relDir: "kutra_description", externalNodePackages: { [node.id]: "rviz2" } },
+        },
+      },
+    });
+    ipcMocks.startRun.mockResolvedValue({ runId: "r", label: "x", command: "ros2 run rviz2 talker_exec", nodeIds: [node.id] });
+    await useRunnerStore.getState().runSingleNode(pkg, node);
+    expect(ipcMocks.startRun.mock.calls[0][0].target).toMatchObject({ kind: "single_node", packageName: "rviz2" });
+  });
 });
