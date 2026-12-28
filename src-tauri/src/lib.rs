@@ -2,6 +2,7 @@ pub mod catalog;
 pub mod codegen;
 pub mod commands;
 pub mod import;
+pub mod live;
 pub mod model;
 pub mod parse;
 pub mod project;
@@ -60,6 +61,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::get_settings,
             commands::save_settings,
             commands::check_ros_health,
+            commands::poll_live_graph,
             commands::open_workspace,
             commands::save_project,
             commands::create_example_project,

@@ -750,12 +750,12 @@
       "kind": "feature",
       "milestone": "M6",
       "spec": "F6.1",
-      "status": "todo",
+      "status": "done",
       "priority": "P3",
       "order": 601,
-      "note": "",
+      "note": "src-tauri/src/live.rs poll_live_graph: node/topic/service/action list -t in parallel, ros2 node info with 4-way Semaphore; frontend useLiveStore drives 1/2/5/10s interval, no overlapping polls. Test: tests/m6_live.rs sees external demo talker.",
       "createdAt": 1795290000000,
-      "updatedAt": 1797890032961
+      "updatedAt": 1798489183479
     },
     {
       "id": "F6.2",
@@ -763,12 +763,12 @@
       "kind": "feature",
       "milestone": "M6",
       "spec": "F6.2",
-      "status": "todo",
+      "status": "done",
       "priority": "P3",
       "order": 602,
-      "note": "",
+      "note": "canvas/liveGraph.ts buildLiveOverlay: designed running = green outline, stopped = dimmed + red dot, ghost package/channels dashed, read-only, auto-placed right of design, wired to designed channels by name. Hide-internals filter. Verified in app with demo nodes.",
       "createdAt": 1795290000000,
-      "updatedAt": 1797890032961
+      "updatedAt": 1798489183511
     },
     {
       "id": "F6.3",
@@ -776,12 +776,12 @@
       "kind": "feature",
       "milestone": "M6",
       "spec": "F6.3",
-      "status": "todo",
+      "status": "done",
       "priority": "P3",
       "order": 603,
-      "note": "",
+      "note": "'Live only' tab: liveGraphToProject + ELK layout (one container per node, relayout only when graph shape changes), read-only ReactFlow.",
       "createdAt": 1795290000000,
-      "updatedAt": 1797890032961
+      "updatedAt": 1798489183545
     },
     {
       "id": "F6.4",
@@ -828,12 +828,12 @@
       "kind": "feature",
       "milestone": "M6",
       "spec": "F6.7",
-      "status": "backlog",
+      "status": "done",
       "priority": "P3",
       "order": 607,
-      "note": "",
+      "note": "LiveStatusBar: node count, last poll time, poll duration, first CLI error (all errors in tooltip). Live toggle disabled when ROS health check fails.",
       "createdAt": 1795290000000,
-      "updatedAt": 1795290000000
+      "updatedAt": 1798489183574
     },
     {
       "id": "item-mwrvsyit",

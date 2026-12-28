@@ -29,6 +29,8 @@ export interface RosNodeCardData extends Record<string, unknown> {
   hasError: boolean;
   hasWarning: boolean;
   isRunning?: boolean;
+  /** Node seen in the live ROS graph (M6), not an editable project node. */
+  live?: boolean;
   onOpenCodeLocation?: (loc: CodeLocation) => void;
 }
 
@@ -74,11 +76,12 @@ export const RosNodeCard = memo(function RosNodeCard({
     hasError,
     hasWarning,
     isRunning,
+    live,
     onOpenCodeLocation,
   } = data;
   const [collapsed, setCollapsed] = useState(false);
   const isPy = lang === "python";
-  const isHandwritten = node.ownership === "handwritten";
+  const isHandwritten = !live && node.ownership === "handwritten";
 
   const outgoingPorts = ports.filter((p) => OUTGOING_KINDS.has(p.kind));
   const incomingPorts = ports.filter((p) => !OUTGOING_KINDS.has(p.kind));
@@ -150,7 +153,7 @@ export const RosNodeCard = memo(function RosNodeCard({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          {node.ownership === "handwritten" && (
+          {isHandwritten && (
             <span
               title="Handwritten node (source owned by user)"
               className="inline-flex items-center text-white/80"
@@ -168,9 +171,11 @@ export const RosNodeCard = memo(function RosNodeCard({
               <AlertTriangle className="h-3 w-3 text-[#ffc14d]" />
             </span>
           )}
-          <span className="rounded-[2px] bg-black/30 px-1 py-[1px] font-mono text-[9px] font-semibold tracking-tight text-white/85">
-            {isPy ? "PY" : "C++"}
-          </span>
+          {!live && (
+            <span className="rounded-[2px] bg-black/30 px-1 py-[1px] font-mono text-[9px] font-semibold tracking-tight text-white/85">
+              {isPy ? "PY" : "C++"}
+            </span>
+          )}
         </div>
       </div>
 
@@ -319,7 +324,7 @@ export const RosNodeCard = memo(function RosNodeCard({
           })}
 
           {/* Blender Virtual Extension Sockets (disabled with explanatory tooltip on handwritten nodes per F4.5) */}
-          {isHandwritten ? (
+          {live ? null : isHandwritten ? (
             <div
               title="Handwritten node: ports, parameters, and timers are parsed from source code. Edit the source file to change structure."
               className="relative mt-0.5 flex h-[20px] items-center justify-center gap-1 px-2.5 font-mono text-[9.5px] text-[var(--bl-text-dim)]"

@@ -298,3 +298,29 @@ body,
 .react-flow__attribution {
   display: none !important;
 }
+
+/* M6 live overlay (F6.2) */
+.react-flow__node.rf-ghost {
+  opacity: 0.6;
+}
+.react-flow__node.rf-ghost > div {
+  border-style: dashed !important;
+}
+.react-flow__node.rf-live-running > div {
+  outline: 2px solid #78f244;
+  outline-offset: 1px;
+}
+.react-flow__node.rf-live-stopped {
+  opacity: 0.45;
+}
+.react-flow__node.rf-live-stopped::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  background: #e5484d;
+  box-shadow: 0 0 0 2px var(--bl-canvas-bg);
+}

@@ -113,6 +113,19 @@ pub async fn check_ros_health(state: State<'_, AppState>) -> Result<RosHealthSta
     Ok(ros_env::check_ros_health(&config).await)
 }
 
+/// F6.1: one poll of the running ROS graph. The frontend drives the interval.
+#[tauri::command]
+#[specta::specta]
+pub async fn poll_live_graph(state: State<'_, AppState>) -> Result<crate::live::LiveGraph, String> {
+    let settings = state
+        .settings
+        .lock()
+        .map_err(|_| "settings lock poisoned".to_string())?
+        .clone();
+    let config = RosEnvConfig::from_settings(&settings, None);
+    Ok(crate::live::poll_live_graph(&config).await)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn open_workspace(

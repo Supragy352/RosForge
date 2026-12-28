@@ -39,10 +39,13 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import type { ChannelKind, CodeLocation, PortKind, Project } from "../bindings";
+import type { ChannelKind, CodeLocation, LiveGraph, PortKind, Project } from "../bindings";
 import { useAppStore } from "../store/useAppStore";
 import { useProjectStore } from "../store/useProjectStore";
 import { useRunnerStore } from "../store/useRunnerStore";
+import { useLiveStore } from "../store/useLiveStore";
+import { buildLiveOverlay, liveGraphToProject, liveShapeKey } from "./liveGraph";
+import { LiveStatusBar } from "./LiveStatusBar";
 import { ChannelEdge, type ChannelFlowEdge } from "./ChannelEdge";
 import { channelColorForType } from "./channelColors";
 import { ChannelPillNode, type ChannelFlowNode } from "./ChannelPillNode";
@@ -54,6 +57,7 @@ import {
   PKG_PAD_RIGHT,
   PKG_PAD_TOP,
   ROS_NODE_WIDTH,
+  computeAutoLayout,
   estimateNodeHeight,
 } from "./layout";
 import { PackageGroupNode, type PackageFlowNode } from "./PackageGroupNode";
@@ -334,6 +338,11 @@ function GraphCanvasInner({
   const openNodeSource = useRunnerStore((s) => s.openNodeSource);
   const openCodeLocation = useRunnerStore((s) => s.openCodeLocation);
 
+  const liveEnabled = useLiveStore((s) => s.enabled);
+  const liveGraph = useLiveStore((s) => s.graph);
+  const liveView = useLiveStore((s) => s.view);
+  const hideInternals = useLiveStore((s) => s.hideInternals);
+
   const rf = useReactFlow();
   const wrapperRef = useRef<HTMLDivElement>(null);
 
@@ -391,10 +400,18 @@ function GraphCanvasInner({
     [openCodeLocation]
   );
 
+  const overlay = useMemo(
+    () =>
+      project && liveEnabled && liveGraph
+        ? buildLiveOverlay(project, liveGraph, hideInternals)
+        : null,
+    [project, liveEnabled, liveGraph, hideInternals]
+  );
+
   const { nodes, edges } = useMemo(() => {
     if (!project) return { nodes: [], edges: [] };
-    return buildFlowElements(
-      project,
+    const built = buildFlowElements(
+      overlay?.project ?? project,
       diagnostics,
       handleQuickAddNode,
       handleOpenCodeLocation,
@@ -404,8 +421,25 @@ function GraphCanvasInner({
       selectedEdgeIds,
       runningNodeIds
     );
+    if (!overlay) return built;
+    const { ghostIds, nodeStates } = overlay;
+    return {
+      nodes: built.nodes.map((n): AnyFlowNode => {
+        if (ghostIds.has(n.id)) {
+          return markReadOnly({ ...n, draggable: false, selectable: false, deletable: false, connectable: false, className: "rf-ghost" });
+        }
+        const state = nodeStates.get(n.id);
+        return state ? { ...n, className: `rf-live-${state}` } : n;
+      }),
+      edges: built.edges.map((e) =>
+        ghostIds.has(e.source) || ghostIds.has(e.target)
+          ? { ...e, selectable: false, deletable: false, data: { ...e.data!, dashed: true } }
+          : e
+      ),
+    };
   }, [
     project,
+    overlay,
     diagnostics,
     handleQuickAddNode,
     handleOpenCodeLocation,
@@ -439,6 +473,8 @@ function GraphCanvasInner({
         return;
       }
       if (!project) return;
+      const live = useLiveStore.getState();
+      if (live.enabled && live.view === "live") return;
 
       // Shift+A: Blender Node Editor Add Menu
       if (e.shiftKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "a") {
@@ -976,6 +1012,25 @@ function GraphCanvasInner({
     return results.slice(0, 12);
   }, [project, searchOpen, searchQuery, setSelected]);
 
+  if (liveEnabled && liveView === "live") {
+    return (
+      <div
+        style={{ backgroundColor: "var(--bl-canvas-bg)" }}
+        className="relative h-full w-full flex-1"
+      >
+        {liveGraph ? (
+          <LiveGraphView
+            graph={liveGraph}
+            hideInternals={hideInternals}
+            name={project?.name ?? "live"}
+            dark={theme === "dark"}
+          />
+        ) : null}
+        <LiveStatusBar />
+      </div>
+    );
+  }
+
   // Blender Splash-Style Empty Workspace Screen (SPEC §5)
   if (!project) {
     return (
@@ -1193,6 +1248,8 @@ function GraphCanvasInner({
         <Controls showInteractive={false} />
       </ReactFlow>
 
+      {liveEnabled && <LiveStatusBar />}
+
       {/* Blender SpaceNode Top-Left Node Tree Path Breadcrumb (`draw_tree_path`) */}
       <div className="pointer-events-none absolute left-3 top-2.5 z-10 flex items-center gap-1 font-mono text-[11px] text-[var(--bl-text-muted)] opacity-85 select-none">
         <span>NodeTree</span>
@@ -1409,6 +1466,98 @@ function GraphCanvasInner({
         </div>
       )}
     </div>
+  );
+}
+
+const NO_IDS = new Set<string>();
+
+function markReadOnly(n: AnyFlowNode): AnyFlowNode {
+  if (n.type === "packageGroup") return { ...n, data: { ...n.data, readOnly: true } };
+  if (n.type === "rosNode") return { ...n, data: { ...n.data, live: true } };
+  return n;
+}
+const noop = () => {};
+
+/** F6.3: read-only rqt_graph-like view of the whole running graph, laid out by ELK. */
+function LiveGraphView({
+  graph,
+  hideInternals,
+  name,
+  dark,
+}: {
+  graph: LiveGraph;
+  hideInternals: boolean;
+  name: string;
+  dark: boolean;
+}) {
+  const rf = useReactFlow();
+  const liveProject = useMemo(
+    () =>
+      liveGraphToProject(graph, hideInternals, {
+        name,
+        workspacePath: "",
+        rosDistro: "jazzy",
+        schemaVersion: 0,
+      }),
+    [graph, hideInternals, name]
+  );
+  const shape = liveShapeKey(liveProject);
+  const latest = useRef(liveProject);
+  latest.current = liveProject;
+  const [positions, setPositions] = useState<Project["canvas"]["positions"]>({});
+
+  // Re-layout only when nodes/ports/channels change, not on every poll.
+  useEffect(() => {
+    let cancelled = false;
+    void computeAutoLayout(latest.current).then((pos) => {
+      if (cancelled) return;
+      setPositions(pos);
+      requestAnimationFrame(() => void rf.fitView({ padding: 0.2, duration: 200 }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [shape, rf]);
+
+  const { nodes, edges } = useMemo(() => {
+    const built = buildFlowElements(
+      { ...liveProject, canvas: { ...liveProject.canvas, positions } },
+      [],
+      noop,
+      noop,
+      {},
+      {},
+      NO_IDS,
+      NO_IDS,
+      NO_IDS
+    );
+    return { nodes: built.nodes.map((n) => markReadOnly({ ...n, draggable: false })), edges: built.edges };
+  }, [liveProject, positions]);
+
+  if (liveProject.packages.length === 0) {
+    return (
+      <div className="flex h-full items-center justify-center font-mono text-[11px] text-[var(--bl-text-dim)]">
+        No running nodes found on this ROS_DOMAIN_ID.
+      </div>
+    );
+  }
+
+  return (
+    <ReactFlow
+      nodes={nodes}
+      edges={edges}
+      nodeTypes={nodeTypes}
+      edgeTypes={edgeTypes}
+      colorMode={dark ? "dark" : "light"}
+      nodesConnectable={false}
+      elementsSelectable={false}
+      deleteKeyCode={null}
+      panOnScroll
+      fitView
+    >
+      <Background variant={BackgroundVariant.Dots} gap={20} size={1} color={dark ? "#2a2a2a" : "#c5c5c5"} />
+      <Controls showInteractive={false} />
+    </ReactFlow>
   );
 }
 

@@ -9,6 +9,7 @@ import {
   FolderOpen,
   Hammer,
   Import,
+  Activity,
   LayoutGrid,
   Loader2,
   Moon,
@@ -39,10 +40,13 @@ import { WorkspaceModal } from "./panels/WorkspaceModal";
 import { useAppStore } from "./store/useAppStore";
 import { useProjectStore } from "./store/useProjectStore";
 import { useRunnerStore } from "./store/useRunnerStore";
+import { useLiveStore } from "./store/useLiveStore";
 
 export default function App() {
   const settings = useAppStore((s) => s.settings);
   const rosHealth = useAppStore((s) => s.rosHealth);
+  const liveEnabled = useLiveStore((s) => s.enabled);
+  const setLiveEnabled = useLiveStore((s) => s.setEnabled);
   const pingResult = useAppStore((s) => s.pingResult);
   const statusMessage = useAppStore((s) => s.statusMessage);
   const errorMessage = useAppStore((s) => s.errorMessage);
@@ -503,6 +507,22 @@ export default function App() {
             >
               <Import className="h-3 w-3" />
               <span className="max-lg:hidden">Import</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!rosHealth?.available && !liveEnabled}
+              onClick={() => setLiveEnabled(!liveEnabled)}
+              aria-pressed={liveEnabled}
+              title={
+                rosHealth?.available
+                  ? "Live view: poll the running ROS 2 graph and overlay it on the design"
+                  : "Live view needs a sourced ROS 2 installation (see Prefs)"
+              }
+              className={liveEnabled ? "bl-btn-primary" : "bl-btn"}
+            >
+              <Activity className={`h-3 w-3 ${liveEnabled ? "" : "text-[#78f244]"}`} />
+              <span className="max-lg:hidden">Live</span>
             </button>
 
             {/* Build Split Control */}

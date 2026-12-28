@@ -12,6 +12,8 @@ export interface PackageGroupData extends Record<string, unknown> {
   expandLeft?: number;
   expandTop?: number;
   onQuickAddNode: (pkgId: string) => void;
+  /** Live/ghost containers (M6): no build type, no add button. */
+  readOnly?: boolean;
 }
 
 export type PackageFlowNode = Node<PackageGroupData, "packageGroup">;
@@ -64,27 +66,31 @@ export const PackageGroupNode = memo(function PackageGroupNode({
           <span className="truncate font-mono text-[11.5px] font-medium text-[var(--bl-text)]">
             {data.name}
           </span>
-          <span className="font-mono text-[10px] text-[var(--bl-text-dim)]">
-            {isPy ? "ament_python" : "ament_cmake"}
-          </span>
+          {!data.readOnly && (
+            <span className="font-mono text-[10px] text-[var(--bl-text-dim)]">
+              {isPy ? "ament_python" : "ament_cmake"}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
           <span className="font-mono text-[10px] text-[var(--bl-text-dim)]">
             {data.nodeCount}
           </span>
-          <button
-            type="button"
-            title="Add ROS node to package"
-            onClick={(e) => {
-              e.stopPropagation();
-              data.onQuickAddNode(data.packageId);
-            }}
-            className="nodrag inline-flex h-[18px] items-center gap-0.5 rounded-[2px] border border-[var(--bl-btn-border)] bg-[var(--bl-btn-bg)] px-1.5 text-[10px] text-[var(--bl-text)] hover:bg-[var(--bl-accent)] hover:text-white"
-          >
-            <Plus className="h-2.5 w-2.5" />
-            Node
-          </button>
+          {!data.readOnly && (
+            <button
+              type="button"
+              title="Add ROS node to package"
+              onClick={(e) => {
+                e.stopPropagation();
+                data.onQuickAddNode(data.packageId);
+              }}
+              className="nodrag inline-flex h-[18px] items-center gap-0.5 rounded-[2px] border border-[var(--bl-btn-border)] bg-[var(--bl-btn-bg)] px-1.5 text-[10px] text-[var(--bl-text)] hover:bg-[var(--bl-accent)] hover:text-white"
+            >
+              <Plus className="h-2.5 w-2.5" />
+              Node
+            </button>
+          )}
         </div>
       </div>
     </div>

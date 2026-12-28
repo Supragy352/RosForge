@@ -9,6 +9,8 @@ export const commands = {
 	getSettings: (options?: InvokeOptions) => __TAURI_INVOKE<Settings>("get_settings", undefined, options),
 	saveSettings: (settings: Settings, options?: InvokeOptions) => __TAURI_INVOKE<Settings>("save_settings", { settings }, options),
 	checkRosHealth: (options?: InvokeOptions) => __TAURI_INVOKE<RosHealthStatus>("check_ros_health", undefined, options),
+	/**  F6.1: one poll of the running ROS graph. The frontend drives the interval. */
+	pollLiveGraph: (options?: InvokeOptions) => __TAURI_INVOKE<LiveGraph>("poll_live_graph", undefined, options),
 	openWorkspace: (workspacePath: string, projectName: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Project>("open_workspace", { workspacePath, projectName }, options),
 	saveProject: (project: Project, options?: InvokeOptions) => __TAURI_INVOKE<Project>("save_project", { project }, options),
 	createExampleProject: (workspacePath: string, options?: InvokeOptions) => __TAURI_INVOKE<Project>("create_example_project", { workspacePath }, options),
@@ -212,6 +214,38 @@ export type LaunchFile = {
 	id: string,
 	name: string,
 	entries: LaunchEntry[],
+};
+
+export type LiveChannel = {
+	name: string,
+	kind: ChannelKind,
+	types: string[],
+};
+
+export type LiveEndpoint = {
+	name: string,
+	type: string,
+};
+
+export type LiveGraph = {
+	nodes: LiveNode[],
+	channels: LiveChannel[],
+	/**  Unix time in ms when the poll finished. */
+	polledAtMs: number | null,
+	durationMs: number,
+	/**  CLI failures (F6.7); a poll can be partial. */
+	errors: string[],
+};
+
+export type LiveNode = {
+	/**  Fully qualified name, e.g. `/ns/talker`. */
+	name: string,
+	publishers: LiveEndpoint[],
+	subscribers: LiveEndpoint[],
+	serviceServers: LiveEndpoint[],
+	serviceClients: LiveEndpoint[],
+	actionServers: LiveEndpoint[],
+	actionClients: LiveEndpoint[],
 };
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
