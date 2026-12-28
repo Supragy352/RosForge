@@ -21,6 +21,40 @@ pub const EVENT_BUILD_FINISHED: &str = "rosforge:build-finished";
 pub const EVENT_RUN_OUTPUT: &str = "rosforge:run-output";
 pub const EVENT_RUN_EXITED: &str = "rosforge:run-exited";
 
+pub trait RunnerEventSink: Send + Sync + 'static {
+    fn on_build_output(&self, event: BuildOutputEvent);
+    fn on_build_finished(&self, event: BuildFinishedEvent);
+    fn on_run_output(&self, event: RunOutputEvent);
+    fn on_run_exited(&self, event: RunExitedEvent);
+}
+
+impl RunnerEventSink for AppHandle {
+    fn on_build_output(&self, event: BuildOutputEvent) {
+        let _ = self.emit(EVENT_BUILD_OUTPUT, event);
+    }
+    fn on_build_finished(&self, event: BuildFinishedEvent) {
+        let _ = self.emit(EVENT_BUILD_FINISHED, event);
+    }
+    fn on_run_output(&self, event: RunOutputEvent) {
+        let _ = self.emit(EVENT_RUN_OUTPUT, event);
+    }
+    fn on_run_exited(&self, event: RunExitedEvent) {
+        let _ = self.emit(EVENT_RUN_EXITED, event);
+    }
+}
+
+fn spawn_bg<F>(future: F) -> tokio::task::JoinHandle<F::Output>
+where
+    F: std::future::Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        handle.spawn(future)
+    } else {
+        tauri::async_runtime::handle().inner().spawn(future)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum BuildMode {
@@ -205,12 +239,31 @@ impl RunnerManager {
         config: RosEnvConfig,
         req: BuildRequest,
     ) -> Result<BuildStartResponse, String> {
+        self.start_build_with_sink(Arc::new(app), config, req)
+    }
+
+    pub fn start_build_with_sink(
+        &self,
+        sink: Arc<dyn RunnerEventSink>,
+        config: RosEnvConfig,
+        req: BuildRequest,
+    ) -> Result<BuildStartResponse, String> {
         let ws = PathBuf::from(req.workspace_path.trim());
         if !ws.exists() {
             return Err(format!("Workspace path does not exist: {}", ws.display()));
         }
 
         let cmd = build_colcon_command(&req)?;
+        self.start_build_command_with_sink(sink, config, &ws, cmd)
+    }
+
+    pub fn start_build_command_with_sink(
+        &self,
+        sink: Arc<dyn RunnerEventSink>,
+        config: RosEnvConfig,
+        ws: &Path,
+        cmd: String,
+    ) -> Result<BuildStartResponse, String> {
         let build_id = Uuid::now_v7().to_string();
 
         {
@@ -223,8 +276,14 @@ impl RunnerManager {
             }
         }
 
-        let mut child = spawn_in_ros_process_group(&config, &cmd, Some(&ws))
-            .map_err(|e| format!("Failed to start colcon build: {e}"))?;
+        let mut child = if tokio::runtime::Handle::try_current().is_ok() {
+            spawn_in_ros_process_group(&config, &cmd, Some(ws))
+        } else {
+            let rt = tauri::async_runtime::handle();
+            let _enter = rt.inner().enter();
+            spawn_in_ros_process_group(&config, &cmd, Some(ws))
+        }
+        .map_err(|e| format!("Failed to start colcon build: {e}"))?;
         let pid = child.id();
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
@@ -253,17 +312,17 @@ impl RunnerManager {
 
         let manager = self.clone();
         let bid = build_id.clone();
-        let ws_clone = ws.clone();
+        let ws_clone = ws.to_path_buf();
 
-        tauri::async_runtime::spawn(async move {
+        spawn_bg(async move {
             let started = Instant::now();
             let collected_lines = Arc::new(Mutex::new(Vec::<String>::new()));
 
             let out_handle = stdout.map(|out| {
-                let app_out = app.clone();
+                let sink_out = Arc::clone(&sink);
                 let bid_out = bid.clone();
                 let lines_out = Arc::clone(&collected_lines);
-                tauri::async_runtime::spawn(async move {
+                spawn_bg(async move {
                     let mut reader = BufReader::new(out).lines();
                     while let Ok(Some(line)) = reader.next_line().await {
                         if let Ok(mut buf) = lines_out.lock() {
@@ -271,23 +330,20 @@ impl RunnerManager {
                                 buf.push(line.clone());
                             }
                         }
-                        let _ = app_out.emit(
-                            EVENT_BUILD_OUTPUT,
-                            BuildOutputEvent {
-                                build_id: bid_out.clone(),
-                                stream: "stdout".to_string(),
-                                line,
-                            },
-                        );
+                        sink_out.on_build_output(BuildOutputEvent {
+                            build_id: bid_out.clone(),
+                            stream: "stdout".to_string(),
+                            line,
+                        });
                     }
                 })
             });
 
             let err_handle = stderr.map(|err| {
-                let app_err = app.clone();
+                let sink_err = Arc::clone(&sink);
                 let bid_err = bid.clone();
                 let lines_err = Arc::clone(&collected_lines);
-                tauri::async_runtime::spawn(async move {
+                spawn_bg(async move {
                     let mut reader = BufReader::new(err).lines();
                     while let Ok(Some(line)) = reader.next_line().await {
                         if let Ok(mut buf) = lines_err.lock() {
@@ -295,14 +351,11 @@ impl RunnerManager {
                                 buf.push(line.clone());
                             }
                         }
-                        let _ = app_err.emit(
-                            EVENT_BUILD_OUTPUT,
-                            BuildOutputEvent {
-                                build_id: bid_err.clone(),
-                                stream: "stderr".to_string(),
-                                line,
-                            },
-                        );
+                        sink_err.on_build_output(BuildOutputEvent {
+                            build_id: bid_err.clone(),
+                            stream: "stderr".to_string(),
+                            line,
+                        });
                     }
                 })
             });
@@ -359,17 +412,14 @@ impl RunnerManager {
             }
 
             let duration_ms = started.elapsed().as_millis().min(u32::MAX as u128) as u32;
-            let _ = app.emit(
-                EVENT_BUILD_FINISHED,
-                BuildFinishedEvent {
-                    build_id: bid,
-                    success,
-                    cancelled: was_cancelled,
-                    exit_code,
-                    duration_ms,
-                    diagnostics,
-                },
-            );
+            sink.on_build_finished(BuildFinishedEvent {
+                build_id: bid,
+                success,
+                cancelled: was_cancelled,
+                exit_code,
+                duration_ms,
+                diagnostics,
+            });
         });
 
         Ok(BuildStartResponse {
@@ -453,6 +503,15 @@ impl RunnerManager {
         config: RosEnvConfig,
         req: RunRequest,
     ) -> Result<RunStartResponse, String> {
+        self.start_run_with_sink(Arc::new(app), config, req)
+    }
+
+    pub fn start_run_with_sink(
+        &self,
+        sink: Arc<dyn RunnerEventSink>,
+        config: RosEnvConfig,
+        req: RunRequest,
+    ) -> Result<RunStartResponse, String> {
         if self.is_building() {
             return Err("Cannot start a run while a build is in progress.".to_string());
         }
@@ -503,8 +562,32 @@ impl RunnerManager {
             }
         };
 
-        let mut child = spawn_in_ros_process_group(&config, &cmd, Some(&ws))
-            .map_err(|e| format!("Failed to start ROS 2 run: {e}"))?;
+        self.start_run_command_with_sink(sink, config, &ws, req.label, cmd, node_ids, fallback_prefix)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_run_command_with_sink(
+        &self,
+        sink: Arc<dyn RunnerEventSink>,
+        config: RosEnvConfig,
+        ws: &Path,
+        label: String,
+        cmd: String,
+        node_ids: Vec<String>,
+        fallback_prefix: Option<String>,
+    ) -> Result<RunStartResponse, String> {
+        if self.is_building() {
+            return Err("Cannot start a run while a build is in progress.".to_string());
+        }
+
+        let mut child = if tokio::runtime::Handle::try_current().is_ok() {
+            spawn_in_ros_process_group(&config, &cmd, Some(ws))
+        } else {
+            let rt = tauri::async_runtime::handle();
+            let _enter = rt.inner().enter();
+            spawn_in_ros_process_group(&config, &cmd, Some(ws))
+        }
+        .map_err(|e| format!("Failed to start ROS 2 run: {e}"))?;
         let pid = child.id();
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
@@ -512,7 +595,7 @@ impl RunnerManager {
         let run_id = Uuid::now_v7().to_string();
         let meta = RunStartResponse {
             run_id: run_id.clone(),
-            label: req.label,
+            label,
             command: cmd,
             node_ids,
         };
@@ -539,47 +622,41 @@ impl RunnerManager {
         let manager = self.clone();
         let rid = run_id.clone();
 
-        tauri::async_runtime::spawn(async move {
+        spawn_bg(async move {
             let out_handle = stdout.map(|out| {
-                let app_out = app.clone();
+                let sink_out = Arc::clone(&sink);
                 let rid_out = rid.clone();
                 let fp = fallback_prefix.clone();
-                tauri::async_runtime::spawn(async move {
+                spawn_bg(async move {
                     let mut reader = BufReader::new(out).lines();
                     while let Ok(Some(line)) = reader.next_line().await {
                         let (parsed_prefix, level) = extract_run_line_meta(&line);
-                        let _ = app_out.emit(
-                            EVENT_RUN_OUTPUT,
-                            RunOutputEvent {
-                                run_id: rid_out.clone(),
-                                stream: "stdout".to_string(),
-                                line,
-                                node_prefix: parsed_prefix.or_else(|| fp.clone()),
-                                level,
-                            },
-                        );
+                        sink_out.on_run_output(RunOutputEvent {
+                            run_id: rid_out.clone(),
+                            stream: "stdout".to_string(),
+                            line,
+                            node_prefix: parsed_prefix.or_else(|| fp.clone()),
+                            level,
+                        });
                     }
                 })
             });
 
             let err_handle = stderr.map(|err| {
-                let app_err = app.clone();
+                let sink_err = Arc::clone(&sink);
                 let rid_err = rid.clone();
                 let fp = fallback_prefix.clone();
-                tauri::async_runtime::spawn(async move {
+                spawn_bg(async move {
                     let mut reader = BufReader::new(err).lines();
                     while let Ok(Some(line)) = reader.next_line().await {
                         let (parsed_prefix, level) = extract_run_line_meta(&line);
-                        let _ = app_err.emit(
-                            EVENT_RUN_OUTPUT,
-                            RunOutputEvent {
-                                run_id: rid_err.clone(),
-                                stream: "stderr".to_string(),
-                                line,
-                                node_prefix: parsed_prefix.or_else(|| fp.clone()),
-                                level,
-                            },
-                        );
+                        sink_err.on_run_output(RunOutputEvent {
+                            run_id: rid_err.clone(),
+                            stream: "stderr".to_string(),
+                            line,
+                            node_prefix: parsed_prefix.or_else(|| fp.clone()),
+                            level,
+                        });
                     }
                 })
             });
@@ -614,14 +691,11 @@ impl RunnerManager {
                 guard.active_runs.remove(&rid);
             }
 
-            let _ = app.emit(
-                EVENT_RUN_EXITED,
-                RunExitedEvent {
-                    run_id: rid,
-                    stopped: stopped.load(Ordering::SeqCst),
-                    exit_code: status.and_then(|s| s.code()),
-                },
-            );
+            sink.on_run_exited(RunExitedEvent {
+                run_id: rid,
+                stopped: stopped.load(Ordering::SeqCst),
+                exit_code: status.and_then(|s| s.code()),
+            });
         });
 
         Ok(meta)
@@ -1247,5 +1321,232 @@ mod tests {
             );
             assert!(open_in_external_editor("true", "/tmp/ws/file.py", None).is_ok());
         }
+    }
+
+    #[derive(Default)]
+    struct RecordingSink {
+        build_outputs: Mutex<Vec<BuildOutputEvent>>,
+        build_finished: Mutex<Vec<BuildFinishedEvent>>,
+        run_outputs: Mutex<Vec<RunOutputEvent>>,
+        run_exited: Mutex<Vec<RunExitedEvent>>,
+    }
+
+    impl RunnerEventSink for RecordingSink {
+        fn on_build_output(&self, event: BuildOutputEvent) {
+            self.build_outputs.lock().unwrap().push(event);
+        }
+        fn on_build_finished(&self, event: BuildFinishedEvent) {
+            self.build_finished.lock().unwrap().push(event);
+        }
+        fn on_run_output(&self, event: RunOutputEvent) {
+            self.run_outputs.lock().unwrap().push(event);
+        }
+        fn on_run_exited(&self, event: RunExitedEvent) {
+            self.run_exited.lock().unwrap().push(event);
+        }
+    }
+
+    fn shell_only_ros_config(ws: &Path) -> RosEnvConfig {
+        RosEnvConfig {
+            ros_setup_path: PathBuf::from("/dev/null"),
+            workspace_path: Some(ws.to_path_buf()),
+            ros_domain_id: 42,
+            wsl_distro: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn runner_manager_streams_build_enforces_concurrency_guards_and_cancels() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = tmp.path();
+        let cfg = shell_only_ros_config(ws);
+        let mgr = RunnerManager::new();
+        let sink = Arc::new(RecordingSink::default());
+
+        // 1. Start a long-running build command that emits stdout + stderr then waits
+        let started = mgr
+            .start_build_command_with_sink(
+                sink.clone(),
+                cfg.clone(),
+                ws,
+                "echo 'BUILD_OUT_1'; echo 'BUILD_ERR_1' >&2; sleep 30".to_string(),
+            )
+            .expect("start simulated build");
+        assert!(mgr.is_building());
+        assert_eq!(
+            mgr.status().active_build_id.as_deref(),
+            Some(started.build_id.as_str())
+        );
+
+        // Concurrent build, run, and clean MUST all be blocked while building (F2.6)
+        let dup_build = mgr.start_build_command_with_sink(
+            sink.clone(),
+            cfg.clone(),
+            ws,
+            "echo 'dup'".to_string(),
+        );
+        assert!(dup_build.is_err());
+
+        let blocked_run = mgr.start_run_with_sink(
+            sink.clone(),
+            cfg.clone(),
+            RunRequest {
+                workspace_path: ws.display().to_string(),
+                label: "blocked".into(),
+                target: RunTarget::SingleNode {
+                    package_name: "p".into(),
+                    executable: "n".into(),
+                    node_id: "id-1".into(),
+                    node_name: "n".into(),
+                },
+            },
+        );
+        assert!(blocked_run
+            .unwrap_err()
+            .contains("Cannot start a run while a build is in progress"));
+
+        let blocked_clean = mgr.clean_workspace(CleanRequest {
+            workspace_path: ws.display().to_string(),
+            packages: Vec::new(),
+            clean_all: true,
+        });
+        assert!(blocked_clean
+            .unwrap_err()
+            .contains("while a build is in progress"));
+
+        // Wait until stdout & stderr lines arrive, then cancel build
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while Instant::now() < deadline {
+            if sink.build_outputs.lock().unwrap().len() >= 2 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        assert!(mgr.cancel_build().expect("cancel active build"));
+
+        let finish_deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < finish_deadline {
+            if !sink.build_finished.lock().unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+
+        assert!(!mgr.is_building());
+        let fin = sink.build_finished.lock().unwrap().clone();
+        assert_eq!(fin.len(), 1);
+        assert!(fin[0].cancelled);
+        assert!(!fin[0].success);
+
+        // 2. Failing build parses compiler diagnostics automatically into BuildFinishedEvent
+        let sink2 = Arc::new(RecordingSink::default());
+        let _fail_build = mgr
+            .start_build_command_with_sink(
+                sink2.clone(),
+                cfg,
+                ws,
+                "echo 'src/demo_pkg/src/broken.cpp:19:7: error: undeclared identifier' >&2; exit 2"
+                    .to_string(),
+            )
+            .expect("start failing build");
+
+        let fail_deadline = Instant::now() + Duration::from_secs(4);
+        while Instant::now() < fail_deadline {
+            if !sink2.build_finished.lock().unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        let fin2 = sink2.build_finished.lock().unwrap().clone();
+        assert_eq!(fin2.len(), 1);
+        assert!(!fin2[0].success);
+        assert!(!fin2[0].cancelled);
+        assert_eq!(fin2[0].exit_code, Some(2));
+        assert_eq!(fin2[0].diagnostics.len(), 1);
+        assert_eq!(fin2[0].diagnostics[0].line, Some(19));
+    }
+
+    #[tokio::test]
+    async fn runner_manager_streams_multiple_runs_and_stops_process_groups() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = tmp.path();
+        let cfg = shell_only_ros_config(ws);
+        let mgr = RunnerManager::new();
+        let sink = Arc::new(RecordingSink::default());
+
+        let run1 = mgr
+            .start_run_command_with_sink(
+                sink.clone(),
+                cfg.clone(),
+                ws,
+                "Launch pkg".into(),
+                "echo '[talker-1] [INFO] [1700.1] [talker]: hello'; sleep 30".into(),
+                vec!["n1".into()],
+                None,
+            )
+            .expect("start run1");
+
+        let run2 = mgr
+            .start_run_command_with_sink(
+                sink.clone(),
+                cfg,
+                ws,
+                "Single node".into(),
+                "echo '[WARN] [1700.2] [sensor]: low battery' >&2; sleep 30".into(),
+                vec!["n2".into()],
+                Some("sensor_fallback".into()),
+            )
+            .expect("start run2");
+
+        assert_eq!(mgr.status().active_runs.len(), 2);
+
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while Instant::now() < deadline {
+            if sink.run_outputs.lock().unwrap().len() >= 2 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+
+        {
+            let outs = sink.run_outputs.lock().unwrap();
+            let r1_line = outs.iter().find(|e| e.run_id == run1.run_id).unwrap();
+            assert_eq!(r1_line.node_prefix.as_deref(), Some("talker-1"));
+            assert_eq!(r1_line.level.as_deref(), Some("INFO"));
+
+            let r2_line = outs.iter().find(|e| e.run_id == run2.run_id).unwrap();
+            assert_eq!(r2_line.node_prefix.as_deref(), Some("sensor_fallback"));
+            assert_eq!(r2_line.level.as_deref(), Some("WARN"));
+        }
+
+        // Stop run1 individually
+        assert!(mgr.stop_run(&run1.run_id).unwrap());
+        let stop1_deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < stop1_deadline {
+            if sink
+                .run_exited
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|e| e.run_id == run1.run_id)
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        assert_eq!(mgr.status().active_runs.len(), 1);
+
+        // Stop remaining runs via stop_all()
+        mgr.stop_all();
+        let stop_all_deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < stop_all_deadline {
+            if sink.run_exited.lock().unwrap().len() >= 2 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        assert!(mgr.status().active_runs.is_empty());
+        let exited = sink.run_exited.lock().unwrap().clone();
+        assert!(exited.iter().all(|e| e.stopped));
     }
 }
