@@ -45,7 +45,7 @@ fn imports_packages_nodes_launch_files_and_remaps() {
     let rep = &r.report;
 
     // F5.1: packages anywhere in the tree (root-level + src/), COLCON_IGNORE honored.
-    assert_eq!(rep.discovered_packages, ["kutra_description", "cpp_demo", "py_demo"]);
+    assert_eq!(rep.discovered_packages, ["cpp_demo", "py_demo", "kutra_description"]);
     assert!(!rep.discovered_packages.iter().any(|p| p == "ignored_pkg"));
     let langs: Vec<_> = r.project.packages.iter().map(|p| (p.name.as_str(), p.lang)).collect();
     assert!(langs.contains(&("py_demo", PackageLang::Python)));
@@ -125,7 +125,7 @@ fn real_workspace_imports_cleanly() {
     let r = import(Path::new(&ws), false);
     println!("{:#?}", r.report);
     assert!(!r.report.discovered_packages.is_empty(), "no packages found in {ws}");
-    assert!(r.report.skipped.is_empty(), "{:?}", r.report.skipped);
+    // Skips (ROS 1 packages, duplicate copies) are expected in a repo root; they're printed above.
     assert!(preview_generate(&r.project).files.is_empty(), "Generate must not touch imported packages");
 }
 
@@ -150,4 +150,31 @@ fn live_colcon_builds_imported_workspace() {
     assert!(ws.join("install/py_demo/lib/py_demo/talker").exists());
     assert!(ws.join("install/cpp_demo/lib/cpp_demo/listener").exists());
     assert!(ws.join("install/kutra_description/share/kutra_description/launch/display.launch.py").exists());
+}
+
+/// Mirrors the Kutra repo root: a nested colcon workspace, a stray duplicate package, and ROS 1 packages.
+#[test]
+fn repo_root_with_nested_ws_duplicates_and_catkin_is_reported_clearly() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let pkg = |dir: &str, name: &str, buildtool: &str| {
+        let d = root.join(dir);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(
+            d.join("package.xml"),
+            format!("<package format=\"3\"><name>{name}</name><buildtool_depend>{buildtool}</buildtool_depend></package>"),
+        )
+        .unwrap();
+        std::fs::write(d.join("CMakeLists.txt"), "project(x)\n").unwrap();
+    };
+    pkg("ws/ros2_ws/src/desc", "desc", "ament_cmake");
+    pkg("old_copy/desc", "desc", "ament_cmake");
+    pkg("cad/KUTRA", "KUTRA", "catkin");
+
+    let r = import(root, false);
+    assert_eq!(r.report.discovered_packages, ["desc"]);
+    let skipped = r.report.skipped.join("\n");
+    assert!(skipped.contains("'KUTRA'") && skipped.contains("ROS 1 (catkin)"), "{skipped}");
+    assert!(skipped.contains("Duplicate package name 'desc'"), "{skipped}");
+    assert!(r.report.warnings.iter().any(|w| w.contains("open 'ws/ros2_ws' as the RosForge workspace")), "{:?}", r.report.warnings);
 }

@@ -9,7 +9,7 @@ use crate::parse::cmake::parse_cmakelists_targets;
 use crate::parse::launch_py::{
     parse_python_launch_file, ParsedLaunchNodeEntry, ParsedPythonLaunchFile,
 };
-use crate::parse::package_xml::parse_package_xml;
+use crate::parse::package_xml::{parse_package_xml, PackageBuildType};
 use crate::parse::setup_py::parse_setup_py_entry_points;
 use crate::parse::{
     channel_kind_for_port, parse_source_for_lang, ParsedNode, ParsedParam, ParsedPort, ParsedTimer,
@@ -65,7 +65,11 @@ const IGNORED_SCAN_DIRS: &[&str] = &[
 pub fn scan_for_package_dirs(scan_root: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     collect_package_dirs_rec(scan_root, 0, &mut found);
-    found.sort();
+    // Packages in a colcon workspace (`.../src/...`) win over stray copies with the same name elsewhere.
+    found.sort_by_key(|p| {
+        let in_src = p.strip_prefix(scan_root).unwrap_or(p).components().any(|c| c.as_os_str() == "src");
+        (!in_src, p.clone())
+    });
     found
 }
 
@@ -172,22 +176,27 @@ pub fn import_packages_from_folder(
             }
         };
 
-        if project.packages.iter().any(|p| p.name == parsed_xml.name) {
-            report.skipped.push(format!(
-                "Package '{}' already exists in project",
-                parsed_xml.name
-            ));
-            continue;
-        }
-
         let has_setup_py = pkg_dir.join("setup.py").is_file();
         let Some(lang) = parsed_xml.build_type.to_package_lang(has_setup_py) else {
-            report.skipped.push(format!(
-                "Package '{}' uses unsupported build type {:?}",
-                parsed_xml.name, parsed_xml.build_type
-            ));
+            let why = match &parsed_xml.build_type {
+                PackageBuildType::Other(t) if t == "catkin" => "is a ROS 1 (catkin) package, not buildable with ROS 2".to_string(),
+                other => format!("uses unsupported build type {other:?}"),
+            };
+            report.skipped.push(format!("Package '{}' at {} {why}", parsed_xml.name, pkg_dir.display()));
             continue;
         };
+
+        if let Some(existing) = project.packages.iter().find(|p| p.name == parsed_xml.name) {
+            let msg = match project.imported_packages.get(&existing.id) {
+                Some(meta) => format!(
+                    "Duplicate package name '{}' at {} (already imported from '{}'). colcon refuses to build a tree with duplicate names: open the colcon workspace folder instead, or add COLCON_IGNORE to the copy you don't use",
+                    parsed_xml.name, pkg_dir.display(), meta.rel_dir
+                ),
+                None => format!("Package '{}' already exists in project", parsed_xml.name),
+            };
+            report.skipped.push(msg);
+            continue;
+        }
 
         let canon_pkg = fs::canonicalize(&pkg_dir).unwrap_or_else(|_| pkg_dir.clone());
         let rel_pkg_dir = canon_pkg
@@ -317,6 +326,21 @@ pub fn import_packages_from_folder(
         );
         report.discovered_packages.push(parsed_xml.name);
         project.packages.push(pkg);
+    }
+
+    // Packages under `<prefix>/src/` mean the colcon workspace is `<prefix>`, not the folder that was opened.
+    let mut nested_ws: Vec<String> = project
+        .imported_packages
+        .values()
+        .filter_map(|m| m.rel_dir.split_once("/src/").map(|(prefix, _)| prefix.to_string()))
+        .filter(|prefix| !prefix.is_empty() && !prefix.starts_with('/'))
+        .collect();
+    nested_ws.sort();
+    nested_ws.dedup();
+    for prefix in nested_ws {
+        report.warnings.push(format!(
+            "'{prefix}/src' looks like a colcon workspace: open '{prefix}' as the RosForge workspace so Build and Run use its build/ and install/"
+        ));
     }
 
     // Pass 2: Resolve Python launch files, external ROS 2 system nodes, and launch remappings (`F5.2`, `F5.3`)

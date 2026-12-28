@@ -138,6 +138,8 @@ pub fn parse_package_xml(xml_source: &str) -> Result<ParsedPackageXml, String> {
                 PackageBuildType::AmentPython
             } else if buildtool_depends.iter().any(|d| d == "ament_cmake") {
                 PackageBuildType::AmentCmake
+            } else if buildtool_depends.iter().any(|d| d == "catkin") {
+                PackageBuildType::Other("catkin".to_string())
             } else {
                 PackageBuildType::Unspecified
             }
@@ -190,6 +192,9 @@ mod tests {
         let x = parse_package_xml("<package><name>p</name><buildtool_depend>ament_python</buildtool_depend></package>").unwrap();
         assert_eq!(x.build_type, PackageBuildType::AmentPython);
         assert_eq!(x.license, "Apache-2.0");
+        let ros1 = parse_package_xml("<package format=\"2\"><name>KUTRA</name><buildtool_depend>catkin</buildtool_depend></package>").unwrap();
+        assert_eq!(ros1.build_type, PackageBuildType::Other("catkin".into()));
+        assert_eq!(ros1.build_type.to_package_lang(false), None);
         assert!(parse_package_xml("<package><version>1</version></package>").is_err());
         assert!(parse_package_xml("<package><name>p</name></oops>").is_err());
     }

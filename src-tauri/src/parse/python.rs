@@ -885,6 +885,22 @@ fn inspect_python_call(
     }
 }
 
+/// `self.get_parameter('x').value` (or `.get_parameter_value().string_value`) where `x` was declared
+/// earlier in the node with a non-empty string literal default -> `("x", default)`.
+fn param_string_default(expr: &str, parsed_node: &ParsedNode) -> Option<(String, String)> {
+    let compact: String = expr.chars().filter(|c| !c.is_whitespace()).collect();
+    let rest = compact.strip_prefix("self.get_parameter(")?;
+    let quote = rest.chars().next().filter(|q| *q == '\'' || *q == '"')?;
+    let (name, tail) = rest[1..].split_once(quote)?;
+    if tail != ").value" && tail != ").get_parameter_value().string_value" {
+        return None;
+    }
+    parsed_node.params.iter().find(|p| p.name == name).and_then(|p| match &p.default {
+        ParamValue::String(s) if !s.trim().is_empty() => Some((name.to_string(), s.clone())),
+        _ => None,
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn record_py_port(
     kind: PortKind,
@@ -926,8 +942,25 @@ fn record_py_port(
                     PortKind::SrvServer | PortKind::SrvClient => "service",
                     PortKind::ActionServer | PortKind::ActionClient => "action",
                 };
-                diagnostics.push(non_literal_warning(label, &expr, &loc));
-                ("?".to_string(), true)
+                match param_string_default(&expr, parsed_node) {
+                    Some((param, default)) => {
+                        diagnostics.push(Diagnostic {
+                            severity: DiagnosticSeverity::Info,
+                            message: format!(
+                                "{label} name at {}:{} taken from parameter '{param}' default '{default}' (a launch file may override it)",
+                                loc.file, loc.line
+                            ),
+                            target_id: None,
+                            file: Some(loc.file.clone()),
+                            line: Some(loc.line),
+                        });
+                        (normalize_literal_channel_name(&default), false)
+                    }
+                    None => {
+                        diagnostics.push(non_literal_warning(label, &expr, &loc));
+                        ("?".to_string(), true)
+                    }
+                }
             }
         },
         None => {
@@ -946,4 +979,30 @@ fn record_py_port(
         code_location: loc,
         enclosing_user_region,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn topic_from_declared_string_parameter_uses_its_default() {
+        let src = r#"
+from rclpy.node import Node
+from geometry_msgs.msg import Twist
+from std_msgs.msg import Float64
+
+class P(Node):
+    def __init__(self):
+        super().__init__('kutra_policy')
+        self.declare_parameter('cmd_topic', '/cmd_vel')
+        self.create_subscription(Twist, self.get_parameter('cmd_topic').value, self.on_cmd, 1)
+        self.create_subscription(Twist, self.get_parameter('undeclared').value, self.on_cmd, 1)
+        self.pubs = [self.create_publisher(Float64, f'/kutra/{j}/cmd', 1) for j in range(3)]
+"#;
+        let parsed = parse_python_source(src, "policy_node.py");
+        let names: Vec<_> = parsed.nodes[0].ports.iter().map(|p| p.channel_name.as_str()).collect();
+        assert_eq!(names, ["/cmd_vel", "?", "?"]);
+        assert!(parsed.diagnostics.iter().any(|d| d.severity == DiagnosticSeverity::Info && d.message.contains("'cmd_topic' default '/cmd_vel'")));
+    }
 }
